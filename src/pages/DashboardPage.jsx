@@ -18,9 +18,7 @@ import { useLanguage } from "../i18n/LanguageContext.jsx";
 import { getDataAtualSistema, parseISO, mesesDoPeriodo, diffDaysISO, endOfMonthISO } from "../utils/dateUtils.js";
 import { MESES } from "../config/appConfig.js";
 
-// Total em cor de marca; positivo/negativo seguem a semântica (a cor aqui é
-// informação, não decoração — não trocar por cor de marca).
-const COR_WATERFALL = { total: BRAND.roxo, positivo: SEMANTIC.verde, negativo: SEMANTIC.vermelho };
+const COR_WATERFALL = { total: "#6B2BD9", positivo: "#10b981", negativo: "#f43f5e" };
 
 // Transforma o DFC do mês (Caixa Inicial + FCO + FCI + FCF = Caixa Final) em
 // dados de waterfall: cada barra intermediária "flutua" a partir do saldo
@@ -57,28 +55,15 @@ function toneDeSaude(cor) {
 // Faixa de 2px no topo na cor do tom + leve elevação no hover. A faixa dá
 // leitura periférica do status (verde/vermelho/âmbar) antes de ler o número.
 function KpiCard({ label, value, sub, tone = "neutral", basis, tooltip }) {
-  const cor = tone === "positive" ? "text-emerald-600" : tone === "negative" ? "text-rose-600" : tone === "warning" ? "text-amber-600" : "text-slate-900";
-  const acento = KPI_ACENTO[tone] ?? KPI_ACENTO.neutral;
+  const cor = tone === "positive" ? "text-emerald-400" : tone === "negative" ? "text-rose-400" : tone === "warning" ? "text-amber-400" : "text-vel-text";
   return (
-    <div
-      className="bg-white rounded-xl p-4 pt-[18px] flex flex-col gap-1 relative overflow-hidden transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-0.5"
-      style={{ border: `1px solid ${BORDA_CARD}`, boxShadow: SOMBRA_CARD }}
-      onMouseEnter={(e) => {
-        e.currentTarget.style.boxShadow = SOMBRA_CARD_HOVER;
-        e.currentTarget.style.borderColor = BORDA_CARD_HOVER;
-      }}
-      onMouseLeave={(e) => {
-        e.currentTarget.style.boxShadow = SOMBRA_CARD;
-        e.currentTarget.style.borderColor = BORDA_CARD;
-      }}
-    >
-      <span className="absolute top-0 left-0 right-0 h-[2px]" style={{ background: acento }} />
-      <span className="text-[11px] text-slate-500 uppercase tracking-wide flex items-center gap-1">
+    <div className="bg-vel-surface border border-vel-border rounded-xl shadow-sm p-4 flex flex-col gap-1">
+      <span className="text-[11px] text-vel-text-muted uppercase tracking-wide flex items-center gap-1">
         {label}<BasisHint basis={basis} />
-        {tooltip && <Info size={11} className="text-slate-300 shrink-0 cursor-help" title={tooltip} />}
+        {tooltip && <Info size={11} className="text-vel-text-muted shrink-0 cursor-help" title={tooltip} />}
       </span>
       <span className={`font-mono tabular-nums text-xl font-semibold ${cor}`}>{value}</span>
-      {sub && <span className="text-[11px] text-slate-400">{sub}</span>}
+      {sub && <span className="text-[11px] text-vel-text-muted">{sub}</span>}
     </div>
   );
 }
@@ -306,28 +291,28 @@ export default function DashboardPage({ data }) {
       <Panel title="Comparativo Mensal" subtitle={`${MESES[mesRefIdx]}/${anoRefComp} vs. ${MESES[mesAnteriorIdx]}/${mesAnteriorAno} — Regime de Competência, use o filtro Mês/Ano acima pra escolher outro mês`}>
         <div className="grid grid-cols-2 gap-6">
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-slate-500 uppercase tracking-wide">Receita Bruta</span>
+            <span className="text-[11px] text-vel-text-sub uppercase tracking-wide">Receita Bruta</span>
             <div className="flex items-baseline gap-3">
-              <span className="font-mono tabular-nums text-xl font-semibold text-slate-900">{fmtBRL(comparativoMensal.atual.receitaBruta)}</span>
+              <span className="font-mono tabular-nums text-xl font-semibold text-vel-text">{fmtBRL(comparativoMensal.atual.receitaBruta)}</span>
               {comparativoMensal.deltaReceitaPct != null && (
-                <span className={`text-sm font-medium ${comparativoMensal.deltaReceitaPct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                <span className={`text-sm font-medium ${comparativoMensal.deltaReceitaPct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                   {comparativoMensal.deltaReceitaPct >= 0 ? "▲" : "▼"} {Math.abs(comparativoMensal.deltaReceitaPct).toFixed(0)}%
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-slate-400">{MESES[mesAnteriorIdx]}/{mesAnteriorAno}: {fmtBRL(comparativoMensal.anterior.receitaBruta)}</span>
+            <span className="text-[11px] text-vel-text-muted">{MESES[mesAnteriorIdx]}/{mesAnteriorAno}: {fmtBRL(comparativoMensal.anterior.receitaBruta)}</span>
           </div>
           <div className="flex flex-col gap-1">
-            <span className="text-[11px] text-slate-500 uppercase tracking-wide">EBITDA</span>
+            <span className="text-[11px] text-vel-text-sub uppercase tracking-wide">EBITDA</span>
             <div className="flex items-baseline gap-3">
-              <span className={`font-mono tabular-nums text-xl font-semibold ${comparativoMensal.atual.ebitda >= 0 ? "text-slate-900" : "text-rose-600"}`}>{fmtBRL(comparativoMensal.atual.ebitda)}</span>
+              <span className={`font-mono tabular-nums text-xl font-semibold ${comparativoMensal.atual.ebitda >= 0 ? "text-vel-text" : "text-rose-400"}`}>{fmtBRL(comparativoMensal.atual.ebitda)}</span>
               {comparativoMensal.deltaEbitdaPct != null && (
-                <span className={`text-sm font-medium ${comparativoMensal.deltaEbitdaPct >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                <span className={`text-sm font-medium ${comparativoMensal.deltaEbitdaPct >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                   {comparativoMensal.deltaEbitdaPct >= 0 ? "▲" : "▼"} {Math.abs(comparativoMensal.deltaEbitdaPct).toFixed(0)}%
                 </span>
               )}
             </div>
-            <span className="text-[11px] text-slate-400">{MESES[mesAnteriorIdx]}/{mesAnteriorAno}: {fmtBRL(comparativoMensal.anterior.ebitda)}</span>
+            <span className="text-[11px] text-vel-text-muted">{MESES[mesAnteriorIdx]}/{mesAnteriorAno}: {fmtBRL(comparativoMensal.anterior.ebitda)}</span>
           </div>
         </div>
       </Panel>
@@ -369,23 +354,13 @@ export default function DashboardPage({ data }) {
       <Panel title="Composição do Caixa do Mês" subtitle={`Caixa Inicial → Operacional → Investimentos → Financiamentos → Caixa Final — Data-base: ${fmtData(resumo.dataReferencia)} (sempre o mês corrente real, não segue o filtro Mês/Ano abaixo)`}>
         <ResponsiveContainer width="100%" height={240}>
           <BarChart data={waterfallData} margin={{ top: 20 }}>
-            {/* Um gradiente por cor do waterfall: topo saturado, base mais
-                clara. Dá volume à barra sem sombra, que em barra fica suja. */}
-            <defs>
-              {Object.entries(COR_WATERFALL).map(([k, cor]) => (
-                <linearGradient key={k} id={`gradWf-${k}`} x1="0" y1="0" x2="0" y2="1">
-                  {gradienteBarraStops(cor).map((s) => <stop key={s.offset} {...s} />)}
-                </linearGradient>
-              ))}
-            </defs>
-            <CartesianGrid {...GRID} />
-            <XAxis dataKey="label" {...EIXO} />
-            <YAxis {...EIXO} fontSize={10} tickFormatter={fmtBRLShort} width={56} />
-            <Tooltip {...tooltipProps()} formatter={(v, name, props) => name === "delta" ? [fmtBRL(props.payload.valorReal), "Valor"] : [null, null]} />
-            <Bar dataKey="base" stackId="wf" fill="transparent" isAnimationActive={false} />
-            <Bar dataKey="delta" stackId="wf" radius={RAIO_BARRA_CHEIA} key={animKey} {...ANIM}>
-              {waterfallData.map((d, i) => <Cell key={i} fill={`url(#gradWf-${d.cor})`} />)}
-              <LabelList dataKey="valorReal" position="top" formatter={fmtBRLShort} style={{ fontSize: 11, fill: "#475569" }} />
+            <XAxis dataKey="label" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={false} />
+            <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={fmtBRLShort} tickLine={false} axisLine={false} width={56} />
+            <Tooltip contentStyle={{ background: "#1A1333", border: "1px solid #2D2255", borderRadius: 6, fontSize: 12, color: "#F1EDFC" }} formatter={(v, name, props) => name === "delta" ? [fmtBRL(props.payload.valorReal), "Valor"] : [null, null]} />
+            <Bar dataKey="base" stackId="wf" fill="transparent" />
+            <Bar dataKey="delta" stackId="wf" radius={[3, 3, 3, 3]}>
+              {waterfallData.map((d, i) => <Cell key={i} fill={COR_WATERFALL[d.cor]} />)}
+              <LabelList dataKey="valorReal" position="top" formatter={fmtBRLShort} style={{ fontSize: 11, fill: "#B8ADDA" }} />
             </Bar>
           </BarChart>
         </ResponsiveContainer>
@@ -393,16 +368,16 @@ export default function DashboardPage({ data }) {
 
       <Panel title="Alertas Executivos" subtitle={resumo.alertas.length === 0 ? "Nenhum alerta sustentado pelos dados atuais" : `${resumo.alertas.length} ponto(s) de atenção`}>
         <InfoNote>
-          Cada linha aponta pro card/tela onde o número completo está. Severidade <span className="text-rose-600 font-medium">Alta</span> = liquidez
+          Cada linha aponta pro card/tela onde o número completo está. Severidade <span className="text-rose-400 font-medium">Alta</span> = liquidez
           projetada fica negativa, caixa consolidado ATUAL abaixo do mínimo configurado, ou título já vencido; <span className="text-amber-600 font-medium">Média</span> = caixa
           projetado (futuro) abaixo do mínimo, pagamento/recebimento relevante próximo, concentração de carteira acima de {parametros.limiteConcentracaoPct}%,
           ou desvio orçamentário acima de {fmtBRL(parametros.materialidadeValor)} e {parametros.materialidadePct}% ao mesmo tempo — cortes configuráveis em Governança;
           <span className="text-brand-violet-deep font-medium"> Informativa</span> = evento de rotina (ex.: sweep automático de caixa), não é risco.
         </InfoNote>
-        {resumo.alertas.length === 0 ? <span className="text-sm text-slate-400">Sem alertas no momento.</span> : (
+        {resumo.alertas.length === 0 ? <span className="text-sm text-vel-text-muted">Sem alertas no momento.</span> : (
           <div className="flex flex-col gap-2 mt-3">
             {resumo.alertas.map((a, i) => {
-              const cor = a.severidade === "Alta" ? "text-rose-600" : a.severidade === "Média" ? "text-amber-600" : "text-brand-violet-deep";
+              const cor = a.severidade === "Alta" ? "text-rose-400" : a.severidade === "Média" ? "text-amber-600" : "text-brand-violet-deep";
               const tone = a.severidade === "Alta" ? "rose" : a.severidade === "Média" ? "amber" : "indigo";
               const Icon = a.severidade === "Informativa" ? Info : AlertTriangle;
               return (
@@ -437,27 +412,20 @@ export default function DashboardPage({ data }) {
                   dataMin/dataMax em vez de deixar o Recharts assumir [0,
                   max]. Não mexemos em buildFluxoCaixaDiario — os valores
                   continuam os mesmos, só a escala do eixo mudou. */}
-              <YAxis {...EIXO} fontSize={10} tickFormatter={fmtBRLShort} width={56} domain={["dataMin", "dataMax"]} />
-              <Tooltip {...tooltipProps({ linha: true })} formatter={(v) => fmtBRL(v)} />
-              <ReferenceLine y={0} stroke={SEMANTIC.vermelho} strokeDasharray="2 4" />
-              <Area dataKey="saldo" key={animKey} {...areaProps(BRAND.ciano, "gradDash")} />
+              <YAxis stroke="#94a3b8" fontSize={10} tickFormatter={fmtBRLShort} tickLine={false} axisLine={false} width={56} domain={["dataMin", "dataMax"]} />
+              <Tooltip contentStyle={{ background: "#1A1333", border: "1px solid #2D2255", borderRadius: 6, fontSize: 12, color: "#F1EDFC" }} formatter={(v) => fmtBRL(v)} />
+              <ReferenceLine y={0} stroke="#f43f5e" strokeDasharray="2 4" />
+              <Area type="monotone" dataKey="saldo" stroke="#10b981" fill="url(#gradDash)" strokeWidth={1.75} />
             </AreaChart>
           </ResponsiveContainer>
         </Panel>
         <Panel title="Despesas por Centro de Custo (Top 6)">
           <ResponsiveContainer width="100%" height={220}>
             <BarChart data={resumo.despesasPorCentroCusto} layout="vertical" margin={{ left: 20 }}>
-              {/* Barra horizontal: gradiente no eixo X, saturado na origem */}
-              <defs>
-                <linearGradient id="gradCC" x1="0" y1="0" x2="1" y2="0">
-                  {gradienteBarraStops(BRAND.roxo, { topo: 1, base: 0.55 }).map((s) => <stop key={s.offset} {...s} />)}
-                </linearGradient>
-              </defs>
-              <CartesianGrid {...GRID} vertical horizontal={false} />
-              <XAxis type="number" {...EIXO} fontSize={10} tickFormatter={fmtBRLShort} />
-              <YAxis type="category" dataKey="nome" {...EIXO} fontSize={10} width={90} />
-              <Tooltip {...tooltipProps()} formatter={(v) => fmtBRL(v)} />
-              <Bar dataKey="valor" fill="url(#gradCC)" radius={RAIO_BARRA_H} key={animKey} {...ANIM} />
+              <XAxis type="number" stroke="#94a3b8" fontSize={10} tickFormatter={fmtBRLShort} tickLine={false} axisLine={false} />
+              <YAxis type="category" dataKey="nome" stroke="#94a3b8" fontSize={10} tickLine={false} axisLine={false} width={90} />
+              <Tooltip contentStyle={{ background: "#1A1333", border: "1px solid #2D2255", borderRadius: 6, fontSize: 12, color: "#F1EDFC" }} formatter={(v) => fmtBRL(v)} />
+              <Bar dataKey="valor" fill="#f43f5e" radius={[0, 3, 3, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Panel>
@@ -466,15 +434,15 @@ export default function DashboardPage({ data }) {
       <div className="grid grid-cols-2 gap-4">
         <Panel title="Top Clientes (em aberto)">
           {resumo.contasReceber.concentracaoTop5.map((c) => (
-            <div key={c.id} className="flex justify-between text-sm py-1 border-b border-slate-100"><span className="text-slate-600">{c.nome}</span><span className="font-mono">{fmtBRL(c.valor)}</span></div>
+            <div key={c.id} className="flex justify-between text-sm py-1 border-b border-vel-border"><span className="text-vel-text-sub">{c.nome}</span><span className="font-mono">{fmtBRL(c.valor)}</span></div>
           ))}
         </Panel>
         <Panel title="Top Fornecedores (em aberto)">
           {resumo.contasPagar.concentracaoTop5.map((c) => (
-            <div key={c.id} className="flex justify-between text-sm py-1 border-b border-slate-100"><span className="text-slate-600">{c.nome}</span><span className="font-mono">{fmtBRL(c.valor)}</span></div>
+            <div key={c.id} className="flex justify-between text-sm py-1 border-b border-vel-border"><span className="text-vel-text-sub">{c.nome}</span><span className="font-mono">{fmtBRL(c.valor)}</span></div>
           ))}
           {resumo.contasPagar.despesasInternas > 0 && (
-            <div className="flex justify-between text-xs text-slate-400 pt-2 mt-1">
+            <div className="flex justify-between text-xs text-vel-text-muted pt-2 mt-1">
               <span>Despesas internas (sem fornecedor vinculado)</span><span className="font-mono">{fmtBRL(resumo.contasPagar.despesasInternas)}</span>
             </div>
           )}

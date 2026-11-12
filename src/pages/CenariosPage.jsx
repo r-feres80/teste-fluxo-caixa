@@ -83,14 +83,9 @@ export default function CenariosPage({ data }) {
         <Panel title="Impacto sobre EBITDA e Resultado">
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={chartEbitda}>
-              <defs>
-                <linearGradient id="cenEbitda" x1="0" y1="0" x2="0" y2="1">{gradienteBarraStops(BRAND.roxo).map((s) => <stop key={s.offset} {...s} />)}</linearGradient>
-                <linearGradient id="cenResultado" x1="0" y1="0" x2="0" y2="1">{gradienteBarraStops(SEMANTIC.verde).map((s) => <stop key={s.offset} {...s} />)}</linearGradient>
-              </defs>
-              <CartesianGrid {...GRID} />
-              <XAxis dataKey="cenario" {...EIXO} />
-              <YAxis {...EIXO} tickFormatter={fmtBRLShort} />
-              <Tooltip {...tooltipProps()} formatter={(v) => fmtBRL(v)} />
+              <XAxis dataKey="cenario" stroke="#64748b" fontSize={11} tickLine={false} />
+              <YAxis stroke="#64748b" fontSize={11} tickFormatter={fmtBRLShort} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={{ background: "#1A1333", border: "1px solid #2D2255", borderRadius: 6, fontSize: 12, color: "#F1EDFC" }} formatter={(v) => fmtBRL(v)} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="EBITDA" fill="url(#cenEbitda)" radius={RAIO_BARRA} {...ANIM} />
               <Bar dataKey="Resultado" fill="url(#cenResultado)" radius={RAIO_BARRA} {...ANIM} />
@@ -100,14 +95,9 @@ export default function CenariosPage({ data }) {
         <Panel title="Impacto sobre o Caixa (90 dias)">
           <ResponsiveContainer width="100%" height={260}>
             <BarChart data={chartCaixa}>
-              <defs>
-                <linearGradient id="cenMenor" x1="0" y1="0" x2="0" y2="1">{gradienteBarraStops(SEMANTIC.laranja).map((s) => <stop key={s.offset} {...s} />)}</linearGradient>
-                <linearGradient id="cenCaixa" x1="0" y1="0" x2="0" y2="1">{gradienteBarraStops(BRAND.ciano).map((s) => <stop key={s.offset} {...s} />)}</linearGradient>
-              </defs>
-              <CartesianGrid {...GRID} />
-              <XAxis dataKey="cenario" {...EIXO} />
-              <YAxis {...EIXO} tickFormatter={fmtBRLShort} />
-              <Tooltip {...tooltipProps()} formatter={(v) => fmtBRL(v)} />
+              <XAxis dataKey="cenario" stroke="#64748b" fontSize={11} tickLine={false} />
+              <YAxis stroke="#64748b" fontSize={11} tickFormatter={fmtBRLShort} tickLine={false} axisLine={false} />
+              <Tooltip contentStyle={{ background: "#1A1333", border: "1px solid #2D2255", borderRadius: 6, fontSize: 12, color: "#F1EDFC" }} formatter={(v) => fmtBRL(v)} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="Menor Ponto" fill="url(#cenMenor)" radius={RAIO_BARRA} {...ANIM} />
               <Bar dataKey="Caixa (90d)" fill="url(#cenCaixa)" radius={RAIO_BARRA} {...ANIM} />
