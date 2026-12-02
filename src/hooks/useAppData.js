@@ -30,7 +30,7 @@ const criarEntidadesVazias = () => ({
 const HOJE_ISO = todayISO();
 const DEFAULT_FILTROS = {
   dataReferencia: HOJE_ISO,
-  empresaId: "TODAS",
+  empresaId: "e1",
   unidadeId: "TODAS",
   anoRef: parseISO(HOJE_ISO).getFullYear(),
   mesRef: parseISO(HOJE_ISO).getMonth(),
@@ -115,7 +115,9 @@ export function useAppData() {
           }
           setEntidades(salvas);
         }
-        setFiltros(s.filtros ?? DEFAULT_FILTROS);
+        // P9: garantir mono-empresa mesmo em estado salvo com "TODAS"
+        const filtrosSalvos = s.filtros ?? DEFAULT_FILTROS;
+        setFiltros({ ...filtrosSalvos, empresaId: "e1" });
         setParametros(s.parametros ? { ...DEFAULT_PARAMETROS, ...s.parametros } : DEFAULT_PARAMETROS);
         setLastUpdated(s.lastUpdated ?? null);
       }

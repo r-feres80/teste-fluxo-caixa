@@ -91,15 +91,35 @@ export default function PasswordGate({ children }) {
           )}
         </div>
 
+        {/* Mascote — filtro azul P-COR-3:
+            1. Dessatura 100% (grayscale completo)
+            2. Injeta azul #1D4ED8 via feBlend multiply → preserva branco/cinza,
+               escurece tons médios/escuros para azul profundo
+            3. Clip pelo alpha original (feComposite operator=in)
+            4. Boost final de saturação/brilho para vivacidade */}
+        <svg style={{ display: "none" }} aria-hidden="true">
+          <defs>
+            <filter id="cfobot-blue" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
+              {/* 1. Grayscale completo */}
+              <feColorMatrix type="saturate" values="0" result="gray" />
+              {/* 2. Flood azul profundo */}
+              <feFlood floodColor="#1D4ED8" floodOpacity="1" result="blue" />
+              {/* 3. Multiply: branco→azul médio, preto→preto, cinza→azul escuro */}
+              <feBlend in="blue" in2="gray" mode="multiply" result="blued" />
+              {/* 4. Preserva alpha do original */}
+              <feComposite in="blued" in2="SourceGraphic" operator="in" />
+            </filter>
+          </defs>
+        </svg>
         <img
           src="/cfobot.png"
           alt="CFO Bot"
-          className="w-40 drop-shadow-2xl"
-          style={{ filter: "drop-shadow(0 6px 20px rgba(0,0,0,0.18))" }}
+          className="flex-1 min-h-0 w-auto max-w-full object-contain"
+          style={{ maxHeight: 420, filter: "url(#cfobot-blue) saturate(1.6) brightness(1.05)" }}
         />
 
-        <p className="text-[10px] text-white/50 text-center leading-snug">
-          Proteção temporária por senha única — será substituída por autenticação Supabase em breve.
+        <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
+          Proteção temporária — substituída por autenticação Supabase em breve.
         </p>
       </div>
     </div>
