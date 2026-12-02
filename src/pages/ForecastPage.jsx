@@ -3,7 +3,7 @@ import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, ReferenceL
 import { Panel, InfoNote } from "../components/ui/Primitives.jsx";
 import { TabelaArvoreOrcadoRealizado } from "../components/orcadoRealizadoTree.jsx";
 import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
-import { mesesDoPeriodo } from "../utils/dateUtils.js";
+import { mesesDoPeriodo, getDataAtualSistema } from "../utils/dateUtils.js";
 import { calcularPosicaoConsolidada } from "../financial-engine/tesouraria.js";
 import { buildFluxoCaixaDiario, menorPontoDaSerie } from "../financial-engine/fluxoCaixa.js";
 import { construirOrcadoRealizado } from "../financial-engine/orcadoRealizado.js";
@@ -18,16 +18,26 @@ export default function ForecastPage({ data }) {
   const [expandidos, setExpandidos] = useState(new Set(entidades.planoDeContas.map((c) => c.id)));
   const toggle = (id) => setExpandidos((prev) => { const n = new Set(prev); n.has(id) ? n.delete(id) : n.add(id); return n; });
 
+  // P12 — dataReferencia vem sempre do sistema (não do filtro editável pelo usuário),
+  // exatamente como o Dashboard. filtros.dataReferencia pode estar em data passada/futura
+  // e distorceria tanto o saldo inicial quanto a âncora do forecast.
+  const dataReferencia = getDataAtualSistema();
+
   const contasFiltradas = entidades.contasBancarias.filter((c) => c.ativo && (filtros.empresaId === "TODAS" || c.empresaId === filtros.empresaId));
   const lancamentosFiltrados = entidades.lancamentos.filter((l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId);
-  const posicao = useMemo(() => calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, filtros.dataReferencia), [contasFiltradas, lancamentosFiltrados, filtros.dataReferencia]);
-  const serie90 = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.total, dataReferencia: filtros.dataReferencia, diasHorizonte: 90 }), [lancamentosFiltrados, posicao.total, filtros.dataReferencia]);
+
+  // P12 — posicao usa dataReferencia real (não filtro) e .disponivel (líquido),
+  // não .total — aplicação financeira não é caixa disponível para projetar.
+  const posicao = useMemo(() => calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, dataReferencia), [contasFiltradas, lancamentosFiltrados, dataReferencia]);
+  const serie90 = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 90 }), [lancamentosFiltrados, posicao.disponivel, dataReferencia]);
   const menor = useMemo(() => menorPontoDaSerie(serie90), [serie90]);
 
+  // P12 — passa dataReferencia para que construirOrcadoRealizado tenha âncora
+  // correta ao classificar lançamentos Previsto/Em aberto dentro do período.
   const arvore = useMemo(() => construirOrcadoRealizado({
     planoDeContas: entidades.planoDeContas, orcamentoItens: entidades.orcamentoItens, lancamentos: entidades.lancamentos,
-    ano: filtros.anoRef, meses, empresaId: filtros.empresaId,
-  }), [entidades.planoDeContas, entidades.orcamentoItens, entidades.lancamentos, filtros.anoRef, meses, filtros.empresaId]);
+    ano: filtros.anoRef, meses, empresaId: filtros.empresaId, dataReferencia,
+  }), [entidades.planoDeContas, entidades.orcamentoItens, entidades.lancamentos, filtros.anoRef, meses, filtros.empresaId, dataReferencia]);
 
   const chartData = serie90.map((p) => ({ data: p.data.slice(8, 10), saldo: p.saldo }));
 
