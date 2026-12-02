@@ -6,9 +6,10 @@ import {
   KPI_ACENTO, SOMBRA_CARD, SOMBRA_CARD_HOVER, BORDA_CARD, BORDA_CARD_HOVER,
 } from "../utils/chartTheme.js";
 import { calcularPosicaoCartoes, consolidarCartoes } from "../financial-engine/cartoes.js";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info, ShieldCheck } from "lucide-react";
 import { Panel, Badge, BasisHint, Gauge, InfoNote } from "../components/ui/Primitives.jsx";
-import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
+import { fmtBRL, fmtBRLShort, fmtData, fmtDataHora } from "../utils/formatUtils.js";
+import { calcularScoreQualidade } from "../financial-engine/scoreQualidade.js";
 import { construirResumoExecutivo } from "../financial-engine/resumoExecutivo.js";
 import { calcularDRE } from "../financial-engine/dre.js";
 import { excluirTransferencias } from "../financial-engine/lancamentos.js";
@@ -164,8 +165,17 @@ function ResumoCartoes({ entidades, filtros }) {
   );
 }
 
+// P22 — estilos do badge de qualidade de dados. Escopo de módulo (regra TDZ,
+// CLAUDE.md). Classes claras alinhadas ao tema atual do app (o commit original
+// usava classes de tema escuro, que não existe mais nesta versão).
+const SCORE_STYLE = {
+  verde:    { wrap: "bg-emerald-50 border-emerald-200 text-emerald-700", icon: "text-emerald-600", label: "Dados confiáveis" },
+  amarelo:  { wrap: "bg-amber-50 border-amber-200 text-amber-700",       icon: "text-amber-600",   label: "Dados com ressalvas" },
+  vermelho: { wrap: "bg-rose-50 border-rose-200 text-rose-700",          icon: "text-rose-600",    label: "Dados com problemas" },
+};
+
 export default function DashboardPage({ data }) {
-  const { entidades, filtros, parametros } = data;
+  const { entidades, filtros, parametros, lastUpdated } = data;
   const { t } = useLanguage();
 
   // Chave que muda a cada montagem — força Recharts a re-animar do zero
@@ -175,6 +185,14 @@ export default function DashboardPage({ data }) {
     () => construirResumoExecutivo({ entidades, filtros, parametros }),
     [entidades, filtros, parametros]
   );
+
+  // P22 — Score de qualidade calculado a partir do resumo já pronto + lastUpdated
+  const scoreQualidade = useMemo(() => {
+    const lancs = entidades.lancamentos.filter(
+      (l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId
+    );
+    return calcularScoreQualidade(resumo, lastUpdated ?? null, lancs);
+  }, [resumo, lastUpdated, entidades.lancamentos, filtros.empresaId]);
 
   const sparkData = resumo.caixa.serieDiaria30dias.map((p) => ({ data: p.data.slice(8, 10), saldo: p.saldo }));
   const waterfallData = useMemo(() => construirWaterfall(resumo.dfcMesAtual), [resumo.dfcMesAtual]);
@@ -267,8 +285,37 @@ export default function DashboardPage({ data }) {
     ? `Pior ponto em ${diasAtePior}d: ${fmtBRL(pior.saldo)}`
     : undefined;
 
+  // P22 — badge de qualidade de dados (estilos em SCORE_STYLE, escopo de módulo)
+  const scoreStyle = SCORE_STYLE[scoreQualidade.nivel];
+  const { fatores } = scoreQualidade;
+
+  const tooltipScore = [
+    `Frescor: ${fatores.frescor.pts}/${fatores.frescor.max}pts${fatores.frescor.horasDesdeUpdate != null ? ` (${fatores.frescor.horasDesdeUpdate.toFixed(1)}h atrás)` : " (sem dados)"}`,
+    `Conciliação: ${fatores.conciliacao.pts}/${fatores.conciliacao.max}pts (${fatores.conciliacao.qtdPendentes} pendente(s))`,
+    `Orçamento: ${fatores.orcamento.pts}/${fatores.orcamento.max}pts (${fatores.orcamento.alertas} alerta(s) de desvio)`,
+    `Completude: ${fatores.completude.pts}/${fatores.completude.max}pts (${fatores.completude.total} lançamentos)`,
+  ].join(" · ");
+
   return (
     <div className="flex flex-col gap-6">
+
+      {/* P22 — Badge de confiança no dado */}
+      <div className={`flex items-center justify-between gap-3 border rounded-lg px-4 py-2.5 ${scoreStyle.wrap}`}>
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <ShieldCheck size={16} className={scoreStyle.icon} />
+          <span>{scoreStyle.label}</span>
+          <span className="font-mono text-xs opacity-70">({scoreQualidade.score}/100)</span>
+        </div>
+        <div className="flex items-center gap-4 text-[11px] opacity-80">
+          <span title={tooltipScore} className="cursor-help underline decoration-dotted">
+            {`F:${fatores.frescor.pts} C:${fatores.conciliacao.pts} O:${fatores.orcamento.pts} P:${fatores.completude.pts}`}
+          </span>
+          <span className="text-slate-500">
+            Atualizado: {lastUpdated ? fmtDataHora(lastUpdated) : "—"}
+          </span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-4 gap-4">
         <KpiCard label={t("kpi.caixaDisponivel")} value={fmtBRL(resumo.caixa.disponivel)} tone={resumo.caixa.disponivel >= 0 ? "positive" : "negative"} sub={`Data-base: ${fmtData(resumo.dataReferencia)}`} basis="caixa" />
         {mesEmAndamento ? (
