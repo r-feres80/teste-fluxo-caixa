@@ -1,9 +1,9 @@
 {
-  "name": "cfo-finance-intelligence-v2",
+  "name": "velmetryx",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
-  "description": "CFO Finance Intelligence V2 — Tesouraria, Contas a Pagar, Contas a Receber, Fluxo de Caixa, FP&A, Controladoria, Orçamento, Forecast. Projeto demonstrativo, dados fictícios.",
+  "description": "Velmetryx — Inteligência Financeira. Tesouraria, AP/AR, Fluxo de Caixa, FP&A, Controladoria, Orçamento, Forecast. Projeto demonstrativo, dados fictícios.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

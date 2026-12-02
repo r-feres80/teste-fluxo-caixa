@@ -1,8 +1,8 @@
 // Configuração central. Nenhum segredo, token ou credencial deve viver aqui
 // ou em qualquer outro arquivo deste projeto.
 
-export const APP_NAME = "CFO Finance Intelligence";
-export const APP_TAGLINE = "Controle de Caixa • AP/AR • FP&A • Dados";
+export const APP_NAME = "Velmetryx";
+export const APP_TAGLINE = "Inteligência Financeira • Caixa • AP/AR • FP&A";
 export const APP_DISCLAIMER = "Projeto demonstrativo de gestão financeira gerencial • Dados 100% fictícios";
 
 export const STORAGE_KEY = "cfo-fi-v2-state";
@@ -90,11 +90,4 @@ export const DEFAULT_PARAMETROS = {
   metaLiquidezSeca: 1.0,
   metaLiquidezCorrente: 1.5,
   pddFaixas: PDD_FAIXAS_PADRAO,
-  // P15 — Alertas de ciclo financeiro e liquidez operacional
-  pmrMaxDias: 45,        // Prazo Médio de Recebimento máximo aceitável (dias)
-  pmpMinDias: 30,        // Prazo Médio de Pagamento mínimo aceitável (dias)
-  coberturaCaixaMinDias: 30, // Cobertura mínima de caixa em dias de despesa média
-  // P11 — Comparativo CDI para Aplicações Financeiras
-  taxaCDIReferencia: 10.5, // CDI de referência (% a.a.) — atualizar conforme BACEN
-  diasAlertaVencimentoAplicacao: 30, // Alerta de vencimento próximo (dias antes)
 };
