@@ -99,6 +99,7 @@ const TEXTO_ALERTA = {
   concentracao_cliente: (a) => `Concentração de cliente: ${a.pct.toFixed(0)}% da carteira em um único cliente — ver "Concentração por Cliente" em Contas a Receber.`,
   concentracao_fornecedor: (a) => `Concentração de fornecedor: ${a.pct.toFixed(0)}% da carteira em um único fornecedor — ver "Concentração por Fornecedor" em Contas a Pagar.`,
   sweep_executado: (a) => `Sweep executado: ${fmtBRL(a.valor)} → Aplicação (${fmtData(a.data)}) — ver "Transferências Internas" em Tesouraria.`,
+  conciliacao_pendente: (a) => `${a.qtd} título(s) Previsto(s) com vencimento passado não conciliado(s) (${fmtBRL(a.valor)} — ${a.entradas} a receber / ${a.saidas} a pagar) — baixar ou estornar em Contas a Receber / Pagar.`,
 };
 
 // Dashboard consome exclusivamente o Resumo Executivo (financial-engine/resumoExecutivo.js) —
