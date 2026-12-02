@@ -68,9 +68,27 @@ export default function InadimplenciaPage({ data }) {
   const chartAgingRecebidos = FAIXAS_AGING_RECEBIDOS.map((f) => ({ faixa: f.label, valor: agingVencidosRecebidos.buckets[f.key] }));
   const pdd = useMemo(() => calcularPDD(lancamentosAR, hoje, parametros.pddFaixas || PDD_FAIXAS_PADRAO), [lancamentosAR, hoje, parametros.pddFaixas]);
 
-  const realizadoNoMes = useMemo(() => {
-    const [ano, mes] = hoje.slice(0, 7).split("-").map(Number);
-    return lancamentosAR.filter((l) => l.situacao === "Realizado" && l.dataPagamento?.startsWith(`${ano}-${String(mes).padStart(2, "0")}`)).reduce((s, l) => s + l.valor, 0);
+  // Fallback: se não houver realizados no mês atual (ex.: mês em andamento sem
+  // pagamentos ainda), usar o último mês com dados — evita DSO = "—".
+  const { realizadoNoMes, dsoFallbackMes } = useMemo(() => {
+    const [anoAtual, mesAtual] = hoje.slice(0, 7).split("-").map(Number);
+    const chaveAtual = `${anoAtual}-${String(mesAtual).padStart(2, "0")}`;
+    const totalAtual = lancamentosAR
+      .filter((l) => l.situacao === "Realizado" && l.dataPagamento?.startsWith(chaveAtual))
+      .reduce((s, l) => s + l.valor, 0);
+    if (totalAtual > 0) return { realizadoNoMes: totalAtual, dsoFallbackMes: null };
+    // Busca último mês com realizados
+    const todosPagos = lancamentosAR
+      .filter((l) => l.dataPagamento)
+      .map((l) => l.dataPagamento.slice(0, 7))
+      .sort();
+    if (todosPagos.length === 0) return { realizadoNoMes: 0, dsoFallbackMes: null };
+    const ultimaChave = todosPagos[todosPagos.length - 1];
+    const total = lancamentosAR
+      .filter((l) => l.situacao === "Realizado" && l.dataPagamento?.startsWith(ultimaChave))
+      .reduce((s, l) => s + l.valor, 0);
+    const [anoFb, mesFb] = ultimaChave.split("-").map(Number);
+    return { realizadoNoMes: total, dsoFallbackMes: { ano: anoFb, mes: mesFb } };
   }, [lancamentosAR, hoje]);
   const dso = calcularDSOouDPO(totalCarteira, realizadoNoMes, 30);
 
@@ -86,6 +104,11 @@ export default function InadimplenciaPage({ data }) {
         ainda sem baixa. O histórico de atraso já liquidado (títulos Realizados com atraso) está em "Aging de Vencidos Recebidos" abaixo.
       </InfoNote>
 
+      {dsoFallbackMes && (
+        <InfoNote tone="amber">
+          Sem recebimentos registrados em {hoje.slice(0, 7).split("-").reverse().join("/")}. DSO calculado com base em {String(dsoFallbackMes.mes).padStart(2, "0")}/{dsoFallbackMes.ano} (último mês com realizados).
+        </InfoNote>
+      )}
       <div className="grid grid-cols-3 gap-4">
         <KPI label="Total Vencido" value={fmtBRL(totalVencido)} tone={totalVencido > 0 ? "negative" : "neutral"} />
         <KPI label="Total da Carteira" value={fmtBRL(totalCarteira)} tone="neutral" />
