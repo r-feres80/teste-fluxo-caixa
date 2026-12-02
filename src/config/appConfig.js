@@ -90,4 +90,8 @@ export const DEFAULT_PARAMETROS = {
   metaLiquidezSeca: 1.0,
   metaLiquidezCorrente: 1.5,
   pddFaixas: PDD_FAIXAS_PADRAO,
+  // P15 — Alertas de ciclo financeiro e liquidez operacional
+  pmrMaxDias: 45,        // Prazo Médio de Recebimento máximo aceitável (dias)
+  pmpMinDias: 30,        // Prazo Médio de Pagamento mínimo aceitável (dias)
+  coberturaCaixaMinDias: 30, // Cobertura mínima de caixa em dias de despesa média
 };
