@@ -92,6 +92,17 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
   });
   const dreYTD = calcularDRE(lancamentosYTD, entidades.planoDeContas);
 
+  // P4 — Faturamento dia e mês (caixa, Realizado, Entrada sem transferência)
+  // Regime de Caixa: dataPagamento (não competencia), igual ao DFC.
+  const dataHoje = dataReferencia; // "YYYY-MM-DD"
+  const inicioMesStr = startOfMonthISO(anoRef, hoje.getMonth());
+  const faturamentoHoje = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento === dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
+  const faturamentoMes = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento && l.dataPagamento >= inicioMesStr && l.dataPagamento <= dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
+
   const arvoreMes = construirOrcadoRealizado({
     planoDeContas: entidades.planoDeContas, orcamentoItens: entidades.orcamentoItens, lancamentos: entidades.lancamentos,
     ano: anoRef, meses: [hoje.getMonth()], empresaId: filtros.empresaId, dataReferencia,
@@ -183,6 +194,12 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     dreYTD: {
       receitaBruta: dreYTD.receitaBruta,
       ebitda: dreYTD.ebitda,
+    },
+    // P4 — Faturamento dia/mês (caixa, Realizado, Entrada)
+    faturamento: {
+      hoje: faturamentoHoje,
+      mes: faturamentoMes,
+      ytd: dreYTD.receitaBruta, // Competência YTD (já calculado acima, reexportado aqui por clareza)
     },
     orcadoRealizado: {
       desvioTotalVsOrcamento,
