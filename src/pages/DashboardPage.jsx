@@ -1,8 +1,9 @@
 import React, { useMemo } from "react";
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, ReferenceLine, BarChart, Bar, Cell, LabelList } from "recharts";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info, ShieldCheck } from "lucide-react";
 import { Panel, Badge, BasisHint, Gauge, InfoNote } from "../components/ui/Primitives.jsx";
-import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
+import { fmtBRL, fmtBRLShort, fmtData, fmtDataHora } from "../utils/formatUtils.js";
+import { calcularScoreQualidade } from "../financial-engine/scoreQualidade.js";
 import { construirResumoExecutivo } from "../financial-engine/resumoExecutivo.js";
 import { calcularDRE } from "../financial-engine/dre.js";
 import { excluirTransferencias } from "../financial-engine/lancamentos.js";
@@ -83,13 +84,21 @@ const TEXTO_ALERTA = {
 // na tela é sempre o mesmo que a IA usa para explicar causa-raiz; nenhum dos dois recalcula
 // por conta própria.
 export default function DashboardPage({ data }) {
-  const { entidades, filtros, parametros } = data;
+  const { entidades, filtros, parametros, lastUpdated } = data;
   const { t } = useLanguage();
 
   const resumo = useMemo(
     () => construirResumoExecutivo({ entidades, filtros, parametros }),
     [entidades, filtros, parametros]
   );
+
+  // P22 — Score de qualidade calculado a partir do resumo já pronto + lastUpdated
+  const scoreQualidade = useMemo(() => {
+    const lancs = entidades.lancamentos.filter(
+      (l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId
+    );
+    return calcularScoreQualidade(resumo, lastUpdated ?? null, lancs);
+  }, [resumo, lastUpdated, entidades.lancamentos, filtros.empresaId]);
 
   const sparkData = resumo.caixa.serieDiaria30dias.map((p) => ({ data: p.data.slice(8, 10), saldo: p.saldo }));
   const waterfallData = useMemo(() => construirWaterfall(resumo.dfcMesAtual), [resumo.dfcMesAtual]);
@@ -121,8 +130,42 @@ export default function DashboardPage({ data }) {
     };
   }, [entidades.lancamentos, entidades.planoDeContas, filtros.empresaId, anoRefComp, mesRefIdx, mesAnteriorAno, mesAnteriorIdx]);
 
+  // P22 — cores e label do badge de qualidade de dados
+  const SCORE_STYLE = {
+    verde:    { wrap: "bg-emerald-900/20 border-emerald-700/40 text-emerald-300", icon: "text-emerald-400", label: "Dados confiáveis" },
+    amarelo:  { wrap: "bg-amber-900/20 border-amber-700/40 text-amber-300",   icon: "text-amber-400",   label: "Dados com ressalvas" },
+    vermelho: { wrap: "bg-rose-900/20 border-rose-700/40 text-rose-300",     icon: "text-rose-400",    label: "Dados com problemas" },
+  };
+  const scoreStyle = SCORE_STYLE[scoreQualidade.nivel];
+  const { fatores } = scoreQualidade;
+
+  const tooltipScore = [
+    `Frescor: ${fatores.frescor.pts}/${fatores.frescor.max}pts${fatores.frescor.horasDesdeUpdate != null ? ` (${fatores.frescor.horasDesdeUpdate.toFixed(1)}h atrás)` : " (sem dados)"}`,
+    `Conciliação: ${fatores.conciliacao.pts}/${fatores.conciliacao.max}pts (${fatores.conciliacao.qtdPendentes} pendente(s))`,
+    `Orçamento: ${fatores.orcamento.pts}/${fatores.orcamento.max}pts (${fatores.orcamento.alertas} alerta(s) de desvio)`,
+    `Completude: ${fatores.completude.pts}/${fatores.completude.max}pts (${fatores.completude.total} lançamentos)`,
+  ].join(" · ");
+
   return (
     <div className="flex flex-col gap-6">
+
+      {/* P22 — Badge de confiança no dado */}
+      <div className={`flex items-center justify-between gap-3 border rounded-lg px-4 py-2.5 ${scoreStyle.wrap}`}>
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <ShieldCheck size={16} className={scoreStyle.icon} />
+          <span>{scoreStyle.label}</span>
+          <span className="font-mono text-xs opacity-70">({scoreQualidade.score}/100)</span>
+        </div>
+        <div className="flex items-center gap-4 text-[11px] opacity-80">
+          <span title={tooltipScore} className="cursor-help underline decoration-dotted">
+            {`F:${fatores.frescor.pts} C:${fatores.conciliacao.pts} O:${fatores.orcamento.pts} P:${fatores.completude.pts}`}
+          </span>
+          <span className="text-vel-text-muted">
+            Atualizado: {lastUpdated ? fmtDataHora(lastUpdated) : "—"}
+          </span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-4 gap-4">
         <KpiCard label={t("kpi.caixaDisponivel")} value={fmtBRL(resumo.caixa.disponivel)} tone={resumo.caixa.disponivel >= 0 ? "positive" : "negative"} sub={`Data-base: ${fmtData(resumo.dataReferencia)}`} basis="caixa" />
         <KpiCard label={t("kpi.contasReceberAberto")} value={fmtBRL(resumo.contasReceber.totalEmAberto)} tone={toneDeSaude(classificarInadimplencia(resumo.contasReceber.inadimplenciaPct))}
