@@ -49,12 +49,17 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
   // Disponível" ao lado sem nenhuma explicação (aplicação financeira não é
   // caixa disponível pra projetar).
   const posicao = calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, dataReferencia);
-  const serie30 = buildFluxoCaixaDiario({
+  // P4 — série base a 90d (cobre 15/30/60/90 sem recalcular 4x a mesma coisa)
+  const serie90 = buildFluxoCaixaDiario({
     lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel,
-    dataReferencia, diasHorizonte: 30,
+    dataReferencia, diasHorizonte: 90,
   });
+  const serie30 = serie90.slice(0, 30);
   const menor30 = menorPontoDaSerie(serie30);
-  const caixaProjetado30 = serie30[serie30.length - 1]?.saldo ?? posicao.disponivel;
+  const caixaProjetado15 = serie90[14]?.saldo ?? posicao.disponivel;
+  const caixaProjetado30 = serie90[29]?.saldo ?? posicao.disponivel;
+  const caixaProjetado60 = serie90[59]?.saldo ?? posicao.disponivel;
+  const caixaProjetado90 = serie90[serie90.length - 1]?.saldo ?? posicao.disponivel;
 
   // DFC do mês corrente, para o waterfall executivo — mesmo cálculo/período
   // do DFC Gerencial (calcularDFC), nunca duplicado com lógica própria.
@@ -80,6 +85,17 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     return ano === anoRef && mesesYTD.includes(mes - 1) && l.situacao === "Realizado";
   });
   const dreYTD = calcularDRE(lancamentosYTD, entidades.planoDeContas);
+
+  // P4 — Faturamento dia e mês (caixa, Realizado, Entrada sem transferência)
+  // Regime de Caixa: dataPagamento (não competencia), igual ao DFC.
+  const dataHoje = dataReferencia; // "YYYY-MM-DD"
+  const inicioMesStr = startOfMonthISO(anoRef, hoje.getMonth());
+  const faturamentoHoje = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento === dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
+  const faturamentoMes = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento && l.dataPagamento >= inicioMesStr && l.dataPagamento <= dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
 
   const arvoreMes = construirOrcadoRealizado({
     planoDeContas: entidades.planoDeContas, orcamentoItens: entidades.orcamentoItens, lancamentos: entidades.lancamentos,
@@ -142,7 +158,10 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     caixa: {
       disponivel: posicao.disponivel,
       totalConsolidado: posicao.total,
+      projetado15dias: caixaProjetado15,
       projetado30dias: caixaProjetado30,
+      projetado60dias: caixaProjetado60,
+      projetado90dias: caixaProjetado90,
       menorPontoProjetado30dias: menor30 ?? null,
       serieDiaria30dias: serie30,
       indiceLiquidezCaixa: calcularIndiceLiquidezCaixa(posicao.disponivel, agingAP.totalCarteira),
@@ -167,6 +186,12 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     dreYTD: {
       receitaBruta: dreYTD.receitaBruta,
       ebitda: dreYTD.ebitda,
+    },
+    // P4 — Faturamento dia/mês (caixa, Realizado, Entrada)
+    faturamento: {
+      hoje: faturamentoHoje,
+      mes: faturamentoMes,
+      ytd: dreYTD.receitaBruta, // Competência YTD (já calculado acima, reexportado aqui por clareza)
     },
     orcadoRealizado: {
       desvioTotalVsOrcamento,

@@ -184,6 +184,24 @@ export default function DashboardPage({ data }) {
         <KpiCard label={t("kpi.inadimplenciaReceber")} value={`${resumo.contasReceber.inadimplenciaPct.toFixed(1)}%`} tone={resumo.contasReceber.totalVencido > 0 ? "negative" : "neutral"} />
       </div>
 
+      {/* P4 — Faturamento dia/mês/YTD + Projeções +15/+60/+90d */}
+      <div className="grid grid-cols-7 gap-3">
+        <KpiCard label="Faturado Hoje" value={fmtBRL(resumo.faturamento.hoje)} tone={resumo.faturamento.hoje > 0 ? "positive" : "neutral"} basis="caixa"
+          tooltip="Entradas realizadas (caixa) com dataPagamento = hoje — regime de Caixa, não Competência." />
+        <KpiCard label="Faturado no Mês" value={fmtBRL(resumo.faturamento.mes)} tone="positive" basis="caixa"
+          tooltip="Entradas realizadas (caixa) desde o 1º dia do mês até hoje." />
+        <KpiCard label="Receita Bruta YTD" value={fmtBRL(resumo.faturamento.ytd)} tone="positive" basis="competencia"
+          tooltip="Receita Bruta Year-to-Date — regime de Competência (mesmo valor do card Receita Bruta Ano acima, reapresentado por contexto)." />
+        <KpiCard label="Caixa +15d" value={fmtBRL(resumo.caixa.projetado15dias)} tone={resumo.caixa.projetado15dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 15 dias." />
+        <KpiCard label="Caixa +60d" value={fmtBRL(resumo.caixa.projetado60dias)} tone={resumo.caixa.projetado60dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 60 dias." />
+        <KpiCard label="Caixa +90d" value={fmtBRL(resumo.caixa.projetado90dias)} tone={resumo.caixa.projetado90dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 90 dias." />
+        <KpiCard label="Caixa Total Consol." value={fmtBRL(resumo.caixa.totalConsolidado)} tone="neutral" basis="caixa"
+          tooltip="Caixa Disponível + Aplicações Financeiras (semLiquidez) — total bruto, não disponível de imediato." />
+      </div>
+
       <Panel title="Comparativo Mensal" subtitle={`${MESES[mesRefIdx]}/${anoRefComp} vs. ${MESES[mesAnteriorIdx]}/${mesAnteriorAno} — Regime de Competência, use o filtro Mês/Ano acima pra escolher outro mês`}>
         <div className="grid grid-cols-2 gap-6">
           <div className="flex flex-col gap-1">
