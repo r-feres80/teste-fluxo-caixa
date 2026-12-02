@@ -1,6 +1,6 @@
 export function calcularAlertasExecutivos({
   caixaConsolidado, menorProjetado, parametros, agingAR, agingAP, concentracaoClientes, concentracaoFornecedores,
-  desviosOrcamentarios, vencimentosProximosAP, vencimentosProximosAR,
+  desviosOrcamentarios, vencimentosProximosAP, vencimentosProximosAR, lancamentosPrevistos, dataReferencia,
 }) {
   const alertas = [];
 
@@ -40,6 +40,30 @@ export function calcularAlertasExecutivos({
   }
   if (concentracaoFornecedores && concentracaoFornecedores[0]?.pct >= parametros.limiteConcentracaoPct) {
     alertas.push({ tipo: "concentracao_fornecedor", severidade: "Média", pct: concentracaoFornecedores[0].pct, id: concentracaoFornecedores[0].id });
+  }
+
+  // P27 — Conciliação pendente: lançamentos com situacao "Previsto" cujo
+  // vencimento já passou (< dataReferencia) e sem dataPagamento baixado.
+  // Indica título não conciliado — dado pode estar desatualizado e distorce
+  // o fluxo de caixa projetado. Severidade Média (não bloqueia liquidez, mas
+  // exige ação do operador financeiro para manter a base íntegra).
+  if (lancamentosPrevistos && dataReferencia) {
+    const pendentes = lancamentosPrevistos.filter(
+      (l) => l.situacao === "Previsto" && !l.dataPagamento && l.dataVencimento < dataReferencia
+    );
+    if (pendentes.length > 0) {
+      const totalPendente = pendentes.reduce((s, l) => s + l.valor, 0);
+      const entradas = pendentes.filter((l) => l.tipo === "Entrada").length;
+      const saidas = pendentes.filter((l) => l.tipo === "Saída").length;
+      alertas.push({
+        tipo: "conciliacao_pendente",
+        severidade: "Média",
+        qtd: pendentes.length,
+        valor: totalPendente,
+        entradas,
+        saidas,
+      });
+    }
   }
 
   return alertas.sort((a, b) => (a.severidade === b.severidade ? 0 : a.severidade === "Alta" ? -1 : 1));
