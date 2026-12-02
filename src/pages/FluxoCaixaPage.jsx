@@ -62,6 +62,32 @@ export default function FluxoCaixaPage({ data }) {
     return l.dataPagamento >= inicioMes && l.dataPagamento <= fimMes;
   }), [entidades.lancamentos, filtros.empresaId, inicioMes, fimMes]);
 
+  // Fallback: quando o período selecionado não tem lançamentos realizados
+  // (ex: mês atual ainda sem pagamentos registrados), usar o último mês com dados.
+  // Isso evita que DSO/DPO/Cobertura mostrem "—" apenas por ausência de dataPagamento.
+  const lancamentosParaKPIs = useMemo(() => {
+    const temRealizados = lancamentosNoPeriodo.some((l) => l.dataPagamento);
+    if (temRealizados) return { lancamentos: lancamentosNoPeriodo, inicioRef: inicioMes, fimRef: fimMes, diasRef: diasPeriodo, isFallback: false };
+    // Buscar último mês com lançamentos realizados
+    const todosPagos = entidades.lancamentos
+      .filter((l) => l.dataPagamento && (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId))
+      .map((l) => l.dataPagamento)
+      .sort();
+    if (todosPagos.length === 0) return { lancamentos: [], inicioRef: inicioMes, fimRef: fimMes, diasRef: diasPeriodo, isFallback: false };
+    const ultimoPagamento = todosPagos[todosPagos.length - 1];
+    const anoFb = Number(ultimoPagamento.slice(0, 4));
+    const mesFb = Number(ultimoPagamento.slice(5, 7)) - 1;
+    const inicioFb = startOfMonthISO(anoFb, mesFb);
+    const fimFb = endOfMonthISO(anoFb, mesFb);
+    const diasFb = Math.max(1, diffDaysISO(inicioFb, fimFb) + 1);
+    const lancFb = entidades.lancamentos.filter((l) => {
+      if (filtros.empresaId !== "TODAS" && l.empresaId !== filtros.empresaId) return false;
+      if (!l.dataPagamento) return false;
+      return l.dataPagamento >= inicioFb && l.dataPagamento <= fimFb;
+    });
+    return { lancamentos: lancFb, inicioRef: inicioFb, fimRef: fimFb, diasRef: diasFb, isFallback: true, fallbackMes: mesFb, fallbackAno: anoFb };
+  }, [lancamentosNoPeriodo, entidades.lancamentos, filtros.empresaId, inicioMes, fimMes, diasPeriodo]);
+
   const caixaInicialMes = useMemo(() => {
     const vespera = addDaysISO(inicioMes, -1);
     return calcularPosicaoConsolidada(contasFiltradas, entidades.lancamentos, vespera).disponivel;
@@ -80,12 +106,13 @@ export default function FluxoCaixaPage({ data }) {
   const agingAR = useMemo(() => calcularCarteiraEAging(lancamentosGlobaisFiltrados.filter((l) => l.tipo === "Entrada" && !l.transferencia), fimMes), [lancamentosGlobaisFiltrados, fimMes]);
   const agingAP = useMemo(() => calcularCarteiraEAging(lancamentosGlobaisFiltrados.filter((l) => l.tipo === "Saída" && !l.transferencia), fimMes), [lancamentosGlobaisFiltrados, fimMes]);
 
-  const totalRecebidoPeriodo = lancamentosNoPeriodo.filter((l) => l.tipo === "Entrada" && !l.transferencia).reduce((s, l) => s + l.valor, 0);
-  const totalPagoPeriodo = lancamentosNoPeriodo.filter((l) => l.tipo === "Saída" && !l.transferencia).reduce((s, l) => s + l.valor, 0);
+  const totalRecebidoPeriodo = lancamentosParaKPIs.lancamentos.filter((l) => l.tipo === "Entrada" && !l.transferencia).reduce((s, l) => s + l.valor, 0);
+  const totalPagoPeriodo = lancamentosParaKPIs.lancamentos.filter((l) => l.tipo === "Saída" && !l.transferencia).reduce((s, l) => s + l.valor, 0);
+  const diasKPIs = lancamentosParaKPIs.diasRef;
 
-  const dso = calcularDSOouDPO(agingAR.totalCarteira, totalRecebidoPeriodo, diasPeriodo);
-  const dpo = calcularDSOouDPO(agingAP.totalCarteira, totalPagoPeriodo, diasPeriodo);
-  const coberturaCaixaDias = calcularCoberturaCaixaDias(posicaoFimMes.disponivel, totalPagoPeriodo, diasPeriodo);
+  const dso = calcularDSOouDPO(agingAR.totalCarteira, totalRecebidoPeriodo, diasKPIs);
+  const dpo = calcularDSOouDPO(agingAP.totalCarteira, totalPagoPeriodo, diasKPIs);
+  const coberturaCaixaDias = calcularCoberturaCaixaDias(posicaoFimMes.disponivel, totalPagoPeriodo, diasKPIs);
   const liquidezSeca = calcularLiquidezSeca(posicaoFimMes.disponivel, agingAR.totalCarteira, agingAP.totalCarteira);
 
   const evolucaoMensal = useMemo(() => buildFluxoCaixaMensal({
@@ -146,6 +173,11 @@ export default function FluxoCaixaPage({ data }) {
           basis="caixa"
         />
       </div>
+      {lancamentosParaKPIs.isFallback && (
+        <InfoNote tone="amber">
+          Sem pagamentos registrados em {["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][mesRef]}/{anoRef}. DSO, DPO e Cobertura calculados com base em {["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"][lancamentosParaKPIs.fallbackMes]}/{lancamentosParaKPIs.fallbackAno} (último mês com realizados).
+        </InfoNote>
+      )}
 
       {/* ---- Gráfico de evolução ---- */}
       <Panel title={`Evolução do Caixa (${granularidade})`} subtitle={`Menor posição no horizonte: ${fmtBRL(menor.saldo)} em ${fmtData(menor.data)}`}>
