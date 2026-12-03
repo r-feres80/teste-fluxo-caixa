@@ -222,6 +222,7 @@ const GROUP_TILE_CFG = {
 
 // Tela de entrada estilo Omie — tiles grandes coloridos por grupo
 function LandingPage({ onSelect, onLogout, resumo, saude, usage }) {
+  const onVerComoLista = () => onSelect("dashboard");
   const { t } = useLanguage();
   const insight = useMemo(() => gerarInsightDoDia(resumo), [resumo]);
   const insightTone = saude.dashboard ?? "green";
