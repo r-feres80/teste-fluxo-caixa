@@ -282,6 +282,8 @@ function LandingPage({ onSelect, onLogout, resumo, saude, usage }) {
             style={{ filter: "drop-shadow(0 8px 24px rgba(107,43,217,0.35))" }} />
         </div>
       </div>
+    );
+}
 
 // Modo ícones compacto (toggle sidebar↔ícones dentro de uma tela) — mesmo
 // visual da Landing (blocos por categoria, cores, badge de saúde), só mais
@@ -384,11 +386,11 @@ function SidebarNav({ view, irPara, saude, expanded }) {
                     {label}
                   </span>
                 </button>
-              </div>
             );
-          })}
-        </div>
-      ))}
+            })}
+          </div>
+        );
+      })}
 
       {/* Tooltip flutuante — só no modo colapsado */}
       {tooltip && !expanded && (
