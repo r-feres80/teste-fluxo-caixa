@@ -37,6 +37,12 @@ test("smoke: login + telas principais sem erro de console", async ({ page }) => 
   const sidebar = page.locator("aside");
   await expect(sidebar).toBeVisible();
 
+  // Carrega a massa demo para validar as telas COM dados (não só renderização).
+  page.on("dialog", (d) => d.accept());
+  await sidebar.getByText("Governança").first().click();
+  await page.getByRole("button", { name: /Carregar Dados Demonstrativos/ }).click();
+  await page.waitForTimeout(1500);
+
   for (const [i, tela] of TELAS.entries()) {
     await sidebar.getByRole("button", { name: tela.label, exact: true }).click();
     const breadcrumb = page.locator("header span.font-semibold");

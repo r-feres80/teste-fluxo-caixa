@@ -62,7 +62,7 @@ export default function AplicacoesFinanceirasPage({ data }) {
         <KPI label="Rendimento Líquido" value={fmtBRL(totais.rendimentoLiquido)} icon={TrendingDown} tone="neutral" basis="caixa" />
         {/* P11 — KPI de rendimento projetado 12m */}
         <KPI label="Rendimento Projetado 12m" value={fmtBRL(totais.rendimentoProjetado12m)} icon={CalendarClock} tone="positive" basis="caixa"
-          tooltip={`Estimativa bruta: Principal × Taxa a.a. de cada aplicação. CDI de referência: ${taxaCDI.toFixed(1)}% a.a. (configurável em Governança).`} />
+          tooltip={`Estimativa bruta: Principal × Taxa a.a. de cada aplicação. CDI de referência: ${taxaCDI.toFixed(1)}% a.a. (parâmetro fixo do sistema).`} />
       </div>
 
       <Panel title="Aplicações Financeiras" subtitle="Uma linha por conta de aplicação (semLiquidez) — Valor Aplicado é só o principal, não inclui rendimento já creditado">
@@ -167,7 +167,7 @@ export default function AplicacoesFinanceirasPage({ data }) {
 
       <InfoNote>
         Taxa a.a. cadastrada na conta — rendimento projetado 12m é estimativa bruta (Principal × Taxa), não considera reinvestimento ou variação do CDI.
-        Spread vs CDI usa o CDI de referência configurado em Governança (atualmente {taxaCDI.toFixed(1)}% a.a. — atualizar conforme BACEN).
+        Spread vs CDI usa o CDI de referência do sistema (atualmente {taxaCDI.toFixed(1)}% a.a. — atualizar conforme BACEN).
         IR: tabela regressiva de renda fixa (Receita Federal) sobre o Rendimento Bruto realizado, pelo prazo corrido desde a Data de Aplicação.
         Vencimento expirado (vermelho) ou dentro de {diasAlerta} dias (âmbar) são sinais de ação — planejar renovação ou realocação com antecedência.
       </InfoNote>

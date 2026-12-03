@@ -128,8 +128,8 @@ export default function CenariosPage({ data }) {
   const menor = useMemo(() => menorPontoDaSerie(serie), [serie]);
   const caixaFim = serie[serie.length - 1]?.saldo ?? posicao.disponivel;
 
-  const recebiveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => l.tipo === "Entrada" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, dataReferencia]);
-  const pagaveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => l.tipo === "Saída" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, dataReferencia]);
+  const recebiveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId) && l.tipo === "Entrada" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, filtros.empresaId, dataReferencia]);
+  const pagaveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId) && l.tipo === "Saída" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, filtros.empresaId, dataReferencia]);
 
   const dreOtimista = aplicarPremissasDRE(forecastDRE, otimista);
   const drePessimista = aplicarPremissasDRE(forecastDRE, pessimista);
