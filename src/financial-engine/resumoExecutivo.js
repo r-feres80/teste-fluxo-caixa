@@ -125,14 +125,9 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     ...c, nome: entidades.fornecedores.find((f) => f.id === c.id)?.nome ?? "—",
   }));
 
-  // P27: lançamentos Previsto (AR + AP) sem dataPagamento — para detectar
-  // títulos não conciliados com vencimento já passado.
-  const lancamentosPrevistos = lancamentosFiltrados.filter((l) => !l.transferencia);
-
   const alertas = calcularAlertasExecutivos({
     caixaConsolidado: posicao.disponivel, menorProjetado: menor30, parametros, agingAR, agingAP,
     concentracaoClientes, concentracaoFornecedores, desviosOrcamentarios: desviosPorGrupo, vencimentosProximosAP: vencAP, vencimentosProximosAR: vencAR,
-    lancamentosPrevistos, dataReferencia,
   });
 
   // Comando sweep-automatico-b: sweep executado HOJE vira uma linha

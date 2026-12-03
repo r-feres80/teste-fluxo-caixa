@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Sparkles, AlertTriangle } from "lucide-react";
+import { Lock, AlertTriangle, Sparkles } from "lucide-react";
 import { APP_NAME, APP_TAGLINE } from "../config/appConfig.js";
 
 // ---------------------------------------------------------------------
@@ -42,7 +42,8 @@ export default function PasswordGate({ children }) {
   };
 
   return (
-    // h-screen + overflow-hidden: tela inteira cabe na viewport sem rolagem.
+    // h-screen + overflow-hidden, com o mascote em flex-1/min-h-0: a tela
+    // inteira cabe na viewport sem rolagem em qualquer altura de monitor.
     <div
       className="h-screen overflow-hidden flex items-center justify-center px-4 py-6"
       style={{ background: "#F8FAFF" }}
@@ -103,12 +104,27 @@ export default function PasswordGate({ children }) {
           )}
         </div>
 
-        {/* Mascote */}
+        {/* Mascote — filtro reforçado: dessatura primeiro, injeta matiz azul,
+            depois restaura luminosidade do original para preservar branco/cinza
+            e eliminar roxo/violeta residual. */}
+        <svg style={{ display: "none" }} aria-hidden="true">
+          <defs>
+            <filter id="cfobot-blue-lines" colorInterpolationFilters="sRGB">
+              {/* 1. Suprime saturação de qualquer tom não-azul */}
+              <feColorMatrix type="saturate" values="0.3" result="dessaturado" />
+              {/* 2. Injeta matiz azul nas áreas coloridas restantes */}
+              <feFlood floodColor="#1D4ED8" floodOpacity="1" result="blue" />
+              <feBlend in="blue" in2="dessaturado" mode="hue" result="hued" />
+              {/* 3. Restaura luminosidade do original para não escurecer o branco */}
+              <feBlend in="hued" in2="SourceGraphic" mode="luminosity" />
+            </filter>
+          </defs>
+        </svg>
         <img
           src="/cfobot.png"
           alt="CFO Bot"
-          className="shrink-0 w-auto object-contain"
-          style={{ height: 320, maxWidth: "100%" }}
+          className="flex-1 min-h-0 w-auto max-w-full object-contain"
+          style={{ maxHeight: 420, filter: "url(#cfobot-blue-lines) saturate(1.4)" }}
         />
 
         <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
