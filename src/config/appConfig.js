@@ -1,7 +1,7 @@
 // Configuração central. Nenhum segredo, token ou credencial deve viver aqui
 // ou em qualquer outro arquivo deste projeto.
 
-export const APP_NAME = "Velmetryx";
+export const APP_NAME = "CFO Inteligente";
 export const APP_TAGLINE = "Inteligência Financeira • Caixa • AP/AR • FP&A";
 export const APP_DISCLAIMER = "Projeto demonstrativo de gestão financeira gerencial • Dados 100% fictícios";
 
