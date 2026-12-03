@@ -216,7 +216,7 @@ describe("Liquidez diária (D+0) em projeções e cobertura", () => {
   afterAll(() => vi.useRealTimers());
 
   const contaLiq = { id: "c1", empresaId: "e1", ativo: true, semLiquidez: "false", saldoInicial: 5000 };
-  const apD0 = { id: "c2", empresaId: "e1", ativo: true, semLiquidez: "true", saldoInicial: 100000 }; // destino do sweep (menor id)
+  const apD0 = { id: "c2", empresaId: "e1", ativo: true, semLiquidez: "true", saldoInicial: 100000, liquidezDiaria: true };
   const apPrazo = { id: "c3", empresaId: "e1", ativo: true, semLiquidez: "true", saldoInicial: 50000 }; // sem liquidezDiaria
   // Saída prevista de 40.000 em +10d; pago 90.000 em 90d → 1.000/dia
   const lancs = [
@@ -229,8 +229,10 @@ describe("Liquidez diária (D+0) em projeções e cobertura", () => {
     filtros: { empresaId: "TODAS" }, parametros: P,
   });
 
-  it("reconhece D+0: flag explícita ou conta destino do sweep; demais não", () => {
+  it("reconhece D+0 só pela flag explícita (destino do sweep sem flag não conta)", () => {
     const contas = [contaLiq, apD0, apPrazo, { ...apPrazo, id: "c4", liquidezDiaria: true }];
+    const semFlag = { ...apD0, liquidezDiaria: undefined }; // seria o destino do sweep (menor id)
+    expect(ehLiquidezDiaria(semFlag, [contaLiq, semFlag])).toBe(false);
     expect(ehLiquidezDiaria(apD0, contas)).toBe(true);
     expect(ehLiquidezDiaria(apPrazo, contas)).toBe(false);
     expect(ehLiquidezDiaria(contas[3], contas)).toBe(true);
@@ -252,12 +254,25 @@ describe("Liquidez diária (D+0) em projeções e cobertura", () => {
   it("COM aplicação D+0: projeção e cobertura somam a aplicação; disponível e liquidez seca não", () => {
     const r = resumo([contaLiq, apD0, apPrazo]);
     expect(r.caixa.disponivel).toBe(5000);                 // card sem aplicações
-    expect(r.caixa.aplicacoesLiquidezDiaria).toBe(100000); // só c2 (destino do sweep)
+    expect(r.caixa.aplicacoesLiquidezDiaria).toBe(100000); // só c2 (flag); c3 com prazo fica fora
     expect(r.caixa.projetado15dias).toBe(65000);          // 105.000 − 40.000
     expect(r.caixa.projetado90dias).toBe(65000);
     expect(r.cicloFinanceiro.coberturaCaixaDias).toBeCloseTo(105); // 105.000 ÷ 1.000
     const tipos = r.alertas.map((a) => a.tipo);
     ["liquidez", "caixa_abaixo_minimo", "caixa_projetado_abaixo_minimo", "cobertura_caixa_baixa"].forEach((t) => expect(tipos).not.toContain(t));
     expect(r.cicloFinanceiro.liquidezSeca).toBeCloseTo(0.125); // 5.000 ÷ 40.000: só Disponível (inalterada)
+    // Regressão: liquidez corrente continua (Disponível + TODAS as aplicações + AR) ÷ AP,
+    // sem somar D+0 duas vezes: (5.000 + 150.000 + 0) ÷ 40.000 = 3,875
+    expect(r.caixa.indiceLiquidezCorrente).toBeCloseTo(3.875);
+    expect(r.cicloFinanceiro.liquidezCorrente).toBeCloseTo(3.875);
+  });
+});
+
+import { contaAplicacaoSweep } from "../tesouraria.js";
+describe("contaAplicacaoSweep — ordenação natural de id", () => {
+  it("cb3 antes de cb10 e ids fora do padrão não quebram", () => {
+    const ap = (id) => ({ id, empresaId: "e1", ativo: true, semLiquidez: "true" });
+    expect(contaAplicacaoSweep([ap("cb10"), ap("cb3")], "e1").id).toBe("cb3");
+    expect(contaAplicacaoSweep([ap("zz-aplic"), ap("APL-1")], "e1").id).toBe("APL-1");
   });
 });

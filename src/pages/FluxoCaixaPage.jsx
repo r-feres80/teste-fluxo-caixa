@@ -40,7 +40,7 @@ export default function FluxoCaixaPage({ data }) {
   // não o Total Consolidado — comando DFC-caixa-real: aplicação financeira é
   // uso de caixa, não caixa em si, mesma lógica da síntese DFC abaixo.
   const posicao = useMemo(() => calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, hoje), [contasFiltradas, lancamentosFiltrados, hoje]);
-  const serieDiaria = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia: hoje, diasHorizonte: horizonte }), [lancamentosFiltrados, posicao.disponivel, hoje, horizonte]);
+  const serieDiaria = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.caixaComLiquidezDiaria, dataReferencia: hoje, diasHorizonte: horizonte }), [lancamentosFiltrados, posicao.caixaComLiquidezDiaria, hoje, horizonte]);
   const agregada = useMemo(() => aggregateSerie(serieDiaria, granularidade), [serieDiaria, granularidade]);
   const menor = useMemo(() => menorPontoDaSerie(serieDiaria), [serieDiaria]);
   const fimProjecao = serieDiaria[serieDiaria.length - 1];
@@ -85,7 +85,7 @@ export default function FluxoCaixaPage({ data }) {
 
   const dso = calcularDSOouDPO(agingAR.totalCarteira, totalRecebidoPeriodo, diasPeriodo);
   const dpo = calcularDSOouDPO(agingAP.totalCarteira, totalPagoPeriodo, diasPeriodo);
-  const coberturaCaixaDias = calcularCoberturaCaixaDias(posicaoFimMes.disponivel, totalPagoPeriodo, diasPeriodo);
+  const coberturaCaixaDias = calcularCoberturaCaixaDias(posicaoFimMes.caixaComLiquidezDiaria, /* Disponível + D+0 (regra do dono) */ totalPagoPeriodo, diasPeriodo);
   const liquidezSeca = calcularLiquidezSeca(posicaoFimMes.disponivel, agingAR.totalCarteira, agingAP.totalCarteira);
 
   const evolucaoMensal = useMemo(() => buildFluxoCaixaMensal({

@@ -32,21 +32,23 @@ export function calcularSaldoPorEmpresa(contasBancarias, lancamentos, dataRefere
 export function contaAplicacaoSweep(contasBancarias, empresaId) {
   return contasBancarias
     .filter((c) => c.ativo && c.semLiquidez === "true" && c.empresaId === empresaId)
-    .sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))[0];
+    // Ordem natural do id ("cb3" < "cb10"); Number(id.slice(2)) virava NaN
+    // em ids fora do padrão "cbN" e deixava a ordenação indefinida.
+    .sort((a, b) => String(a.id).localeCompare(String(b.id), "pt-BR", { numeric: true }))[0];
 }
 
 /**
  * Aplicação de liquidez diária (D+0): resgatável no mesmo dia, entra nas
- * projeções e na cobertura de caixa. Reconhecida por:
- *  - campo explícito `liquidezDiaria: true` na conta (premissa: o modelo não
- *    tinha campo de liquidez/resgate; criado para CDB DI e afins), ou
- *  - ser a conta de Aplicação que recebe o sweep da empresa (o sweep devolve
- *    esse dinheiro via resgate automático quando o líquido cai do mínimo).
+ * projeções e na cobertura de caixa. Reconhecida SOMENTE pelo campo explícito
+ * `liquidezDiaria: true` (premissa: o modelo não tinha campo de
+ * liquidez/resgate; criado para CDB DI e afins). Na demo, a cb3 (CDB DI,
+ * destino do sweep) tem a flag.
  */
 export function ehLiquidezDiaria(conta, contasBancarias) {
   if (conta.semLiquidez !== "true" || !conta.ativo) return false;
-  if (conta.liquidezDiaria === true) return true;
-  return contaAplicacaoSweep(contasBancarias, conta.empresaId)?.id === conta.id;
+  // Só a flag explícita: a conta destino do sweep pode ser LCI ou CDB com
+  // prazo (achado de revisão), então não é presumida D+0.
+  return conta.liquidezDiaria === true;
 }
 
 export function calcularPosicaoConsolidada(contasBancarias, lancamentos, dataReferencia) {
