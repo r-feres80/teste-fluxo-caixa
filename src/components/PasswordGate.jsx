@@ -108,7 +108,7 @@ export default function PasswordGate({ children }) {
           src="/cfobot.png"
           alt="CFO Bot"
           className="flex-1 min-h-0 w-auto max-w-full object-contain"
-          style={{ maxHeight: 380 }}
+          style={{ maxHeight: 380, mixBlendMode: "multiply" }}
         />
 
         <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
