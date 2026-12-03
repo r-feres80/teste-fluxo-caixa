@@ -283,8 +283,9 @@ export const demoCentrosCusto = [
 // data de carga (vale nos próximos dias, sem regerar o JSON): título de Saída
 // não pago com vencimento < hoje é baixado como Realizado, pago NO vencimento.
 // NÃO mexe em: Entradas (inadimplência AR é intencional), transferências,
-// cenário de aperto de tesouraria (IMP-/FOLHA-202608-) e lançamentos
-// "Gerado —" (rastro de preenchimento de gap — regra do CLAUDE.md).
+// e cenário de aperto de tesouraria (IMP-/FOLHA-202608-). Lançamentos
+// "Gerado —" de Saída também são baixados: regra do dono (03/12/2026) é AP
+// vencido = R$ 0,00 na demo; a proteção do CLAUDE.md vale para recalibração de AR.
 const DOCS_APERTO = /^(IMP|FOLHA)-202608-/;
 export function baixarAPVencidoDemo(lancamentos, hoje) {
   return lancamentos.map((l) => {
@@ -292,7 +293,6 @@ export function baixarAPVencidoDemo(lancamentos, hoje) {
     if (l.situacao !== "Previsto" && l.situacao !== "Em aberto") return l;
     if (l.dataPagamento || !(l.dataVencimento < hoje)) return l;
     if (DOCS_APERTO.test(l.documento || "")) return l;
-    if ((l.observacao || "").startsWith("Gerado —")) return l;
     return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
   });
 }

@@ -292,6 +292,8 @@ describe("Demo: AP vencido baixado no vencimento (regra AP em dia)", () => {
   it("baixa só Saída Previsto/Em aberto vencida, pago na data do vencimento", () => {
     expect(r[0]).toMatchObject({ situacao: "Realizado", dataPagamento: "2026-06-10" });
     expect(r[1]).toMatchObject({ situacao: "Realizado", dataPagamento: "2026-06-14" });
-    [2, 3, 4, 5].forEach((i) => expect(r[i]).toBe(l[i]));
+    [2, 3, 4].forEach((i) => expect(r[i]).toBe(l[i]));
+    // "Gerado —" de Saída também é baixado (AP vencido = 0 na demo)
+    expect(r[5]).toMatchObject({ situacao: "Realizado", dataPagamento: "2026-06-01" });
   });
 });
