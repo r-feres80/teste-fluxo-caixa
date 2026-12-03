@@ -103,12 +103,12 @@ export default function PasswordGate({ children }) {
           )}
         </div>
 
-        {/* Mascote — hue-rotate(-45deg) desloca roxo → azul, preserva branco/cinza */}
+        {/* Mascote */}
         <img
           src="/cfobot.png"
           alt="CFO Bot"
           className="flex-1 min-h-0 w-auto max-w-full object-contain"
-          style={{ maxHeight: 420, filter: "hue-rotate(-45deg) saturate(1.2)" }}
+          style={{ maxHeight: 380 }}
         />
 
         <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
