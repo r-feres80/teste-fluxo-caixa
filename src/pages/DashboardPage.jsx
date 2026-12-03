@@ -6,9 +6,10 @@ import {
   KPI_ACENTO, SOMBRA_CARD, SOMBRA_CARD_HOVER, BORDA_CARD, BORDA_CARD_HOVER,
 } from "../utils/chartTheme.js";
 import { calcularPosicaoCartoes, consolidarCartoes } from "../financial-engine/cartoes.js";
-import { AlertTriangle, Info } from "lucide-react";
+import { AlertTriangle, Info, ShieldCheck } from "lucide-react";
 import { Panel, Badge, BasisHint, Gauge, InfoNote } from "../components/ui/Primitives.jsx";
-import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
+import { fmtBRL, fmtBRLShort, fmtData, fmtDataHora } from "../utils/formatUtils.js";
+import { calcularScoreQualidade } from "../financial-engine/scoreQualidade.js";
 import { construirResumoExecutivo } from "../financial-engine/resumoExecutivo.js";
 import { calcularDRE } from "../financial-engine/dre.js";
 import { excluirTransferencias } from "../financial-engine/lancamentos.js";
@@ -99,6 +100,12 @@ const TEXTO_ALERTA = {
   concentracao_cliente: (a) => `Concentração de cliente: ${a.pct.toFixed(0)}% da carteira em um único cliente — ver "Concentração por Cliente" em Contas a Receber.`,
   concentracao_fornecedor: (a) => `Concentração de fornecedor: ${a.pct.toFixed(0)}% da carteira em um único fornecedor — ver "Concentração por Fornecedor" em Contas a Pagar.`,
   sweep_executado: (a) => `Sweep executado: ${fmtBRL(a.valor)} → Aplicação (${fmtData(a.data)}) — ver "Transferências Internas" em Tesouraria.`,
+  pmr_acima_limite: (a) => `Prazo médio de recebimento em ${a.dias.toFixed(0)} dias, acima do limite de ${a.limite} dias — rever política de crédito/cobrança em Contas a Receber.`,
+  pmp_abaixo_limite: (a) => `Prazo médio de pagamento em ${a.dias.toFixed(0)} dias, abaixo do mínimo de ${a.limite} dias — negociar prazos com fornecedores em Contas a Pagar.`,
+  ciclo_financeiro_alto: (a) => `Ciclo financeiro de ${a.dias.toFixed(0)} dias (PMR ${a.pmr.toFixed(0)}d − PMP ${a.pmp.toFixed(0)}d), acima do limite de ${a.limite} dias — a operação financia clientes por mais tempo do que é financiada.`,
+  cobertura_caixa_baixa: (a) => `Caixa cobre só ${a.dias.toFixed(0)} dias de saídas médias (mínimo: ${a.limite} dias) — ver Fluxo de Caixa.`,
+  liquidez_abaixo_meta: (a) => `Liquidez abaixo da meta: ${[a.correnteBaixa && `corrente ${a.corrente.toFixed(2)}x (meta ${a.metaCorrente}x)`, a.secaBaixa && `seca ${a.seca.toFixed(2)}x (meta ${a.metaSeca}x)`].filter(Boolean).join(" · ")} — ver Tesouraria.`,
+  conciliacao_pendente: (a) => `${a.qtd} título(s) Previsto(s) com vencimento passado não conciliado(s) (${fmtBRL(a.valor)} — ${a.entradas} a receber / ${a.saidas} a pagar) — baixar ou estornar em Contas a Receber / Pagar.`,
 };
 
 // Dashboard consome exclusivamente o Resumo Executivo (financial-engine/resumoExecutivo.js) —
@@ -163,8 +170,17 @@ function ResumoCartoes({ entidades, filtros }) {
   );
 }
 
+// P22 — estilos do badge de qualidade de dados. Escopo de módulo (regra TDZ,
+// CLAUDE.md). Classes claras alinhadas ao tema atual do app (o commit original
+// usava classes de tema escuro, que não existe mais nesta versão).
+const SCORE_STYLE = {
+  verde:    { wrap: "bg-emerald-50 border-emerald-200 text-emerald-700", icon: "text-emerald-600", label: "Dados confiáveis" },
+  amarelo:  { wrap: "bg-amber-50 border-amber-200 text-amber-700",       icon: "text-amber-600",   label: "Dados com ressalvas" },
+  vermelho: { wrap: "bg-rose-50 border-rose-200 text-rose-700",          icon: "text-rose-600",    label: "Dados com problemas" },
+};
+
 export default function DashboardPage({ data }) {
-  const { entidades, filtros, parametros } = data;
+  const { entidades, filtros, parametros, lastUpdated } = data;
   const { t } = useLanguage();
 
   // Chave que muda a cada montagem — força Recharts a re-animar do zero
@@ -174,6 +190,14 @@ export default function DashboardPage({ data }) {
     () => construirResumoExecutivo({ entidades, filtros, parametros }),
     [entidades, filtros, parametros]
   );
+
+  // P22 — Score de qualidade calculado a partir do resumo já pronto + lastUpdated
+  const scoreQualidade = useMemo(() => {
+    const lancs = entidades.lancamentos.filter(
+      (l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId
+    );
+    return calcularScoreQualidade(resumo, lastUpdated ?? null, lancs);
+  }, [resumo, lastUpdated, entidades.lancamentos, filtros.empresaId]);
 
   const sparkData = resumo.caixa.serieDiaria30dias.map((p) => ({ data: p.data.slice(8, 10), saldo: p.saldo }));
   const waterfallData = useMemo(() => construirWaterfall(resumo.dfcMesAtual), [resumo.dfcMesAtual]);
@@ -266,8 +290,37 @@ export default function DashboardPage({ data }) {
     ? `Pior ponto em ${diasAtePior}d: ${fmtBRL(pior.saldo)}`
     : undefined;
 
+  // P22 — badge de qualidade de dados (estilos em SCORE_STYLE, escopo de módulo)
+  const scoreStyle = SCORE_STYLE[scoreQualidade.nivel];
+  const { fatores } = scoreQualidade;
+
+  const tooltipScore = [
+    `Frescor: ${fatores.frescor.pts}/${fatores.frescor.max}pts${fatores.frescor.horasDesdeUpdate != null ? ` (${fatores.frescor.horasDesdeUpdate.toFixed(1)}h atrás)` : " (sem dados)"}`,
+    `Conciliação: ${fatores.conciliacao.pts}/${fatores.conciliacao.max}pts (${fatores.conciliacao.qtdPendentes} pendente(s))`,
+    `Orçamento: ${fatores.orcamento.pts}/${fatores.orcamento.max}pts (${fatores.orcamento.alertas} alerta(s) de desvio)`,
+    `Completude: ${fatores.completude.pts}/${fatores.completude.max}pts (${fatores.completude.total} lançamentos)`,
+  ].join(" · ");
+
   return (
     <div className="flex flex-col gap-6">
+
+      {/* P22 — Badge de confiança no dado */}
+      <div className={`flex items-center justify-between gap-3 border rounded-lg px-4 py-2.5 ${scoreStyle.wrap}`}>
+        <div className="flex items-center gap-2 text-sm font-medium">
+          <ShieldCheck size={16} className={scoreStyle.icon} />
+          <span>{scoreStyle.label}</span>
+          <span className="font-mono text-xs opacity-70">({scoreQualidade.score}/100)</span>
+        </div>
+        <div className="flex items-center gap-4 text-[11px] opacity-80">
+          <span title={tooltipScore} className="cursor-help underline decoration-dotted">
+            {`F:${fatores.frescor.pts} C:${fatores.conciliacao.pts} O:${fatores.orcamento.pts} P:${fatores.completude.pts}`}
+          </span>
+          <span className="text-slate-500">
+            Atualizado: {lastUpdated ? fmtDataHora(lastUpdated) : "—"}
+          </span>
+        </div>
+      </div>
+
       <div className="grid grid-cols-4 gap-4">
         <KpiCard label={t("kpi.caixaDisponivel")} value={fmtBRL(resumo.caixa.disponivel)} tone={resumo.caixa.disponivel >= 0 ? "positive" : "negative"} sub={`Data-base: ${fmtData(resumo.dataReferencia)}`} basis="caixa" />
         {mesEmAndamento ? (
@@ -301,6 +354,20 @@ export default function DashboardPage({ data }) {
           <KpiCard label="Faturamento Hoje" value={fmtBRL(fatHojeDash)} tone={fatHojeDash > 0 ? "positive" : "neutral"} sub={`Recebimentos realizados em ${fmtData(hoje)}`} basis="caixa" />
         )}
         <KpiCard label={`Faturamento ${MESES[mesRefIdx]}/${anoRefComp}`} value={fmtBRL(fatMesFiltro)} tone={fatMesFiltro > 0 ? "positive" : "neutral"} sub={mesEmAndamento ? "Recebimentos realizados no mês (em andamento)" : "Recebimentos realizados no mês selecionado"} basis="caixa" />
+      </div>
+
+      {/* P4 — Projeções +15/+60/+90d. Faturado hoje/mês/YTD do commit original
+          NÃO entram: produção já tem "Faturamento Hoje", "Faturamento Mês/Ano" e
+          "Receita Bruta no Ano" logo acima (cards duplicados). */}
+      <div className="grid grid-cols-4 gap-3">
+        <KpiCard label="Caixa +15d" value={fmtBRL(resumo.caixa.projetado15dias)} tone={resumo.caixa.projetado15dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 15 dias." />
+        <KpiCard label="Caixa +60d" value={fmtBRL(resumo.caixa.projetado60dias)} tone={resumo.caixa.projetado60dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 60 dias." />
+        <KpiCard label="Caixa +90d" value={fmtBRL(resumo.caixa.projetado90dias)} tone={resumo.caixa.projetado90dias >= 0 ? "positive" : "negative"} basis="caixa"
+          tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 90 dias." />
+        <KpiCard label="Caixa Total Consol." value={fmtBRL(resumo.caixa.totalConsolidado)} tone="neutral" basis="caixa"
+          tooltip="Caixa Disponível + Aplicações Financeiras (semLiquidez) — total bruto, não disponível de imediato." />
       </div>
 
       <Panel title="Comparativo Mensal" subtitle={`${MESES[mesRefIdx]}/${anoRefComp} vs. ${MESES[mesAnteriorIdx]}/${mesAnteriorAno} — Regime de Competência, use o filtro Mês/Ano acima pra escolher outro mês`}>

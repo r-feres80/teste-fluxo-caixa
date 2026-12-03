@@ -41,7 +41,7 @@ export function calcularFaixaIR(prazoDias) {
  * DFC bate com Tesouraria" (ver comentário em dfc.js). Decisão de
  * arquitetura pendente de confirmação do usuário — não implementada.
  */
-export function calcularAplicacoesFinanceiras({ contasBancarias, lancamentos, dataReferencia, contaGerencialRendimentoId = "pc4.04" }) {
+export function calcularAplicacoesFinanceiras({ contasBancarias, lancamentos, dataReferencia, contaGerencialRendimentoId = "pc4.04", taxaCDIReferencia = 10.5, diasAlertaVencimento = 30 }) {
   const aplicacoes = contasBancarias.filter((c) => c.semLiquidez === "true" && c.ativo);
 
   const linhas = aplicacoes.map((conta) => {
@@ -61,6 +61,20 @@ export function calcularAplicacoesFinanceiras({ contasBancarias, lancamentos, da
     const irCalculado = faixaIR ? rendimentoBruto * faixaIR.aliquota : null;
     const rendimentoLiquido = irCalculado == null ? null : rendimentoBruto - irCalculado;
 
+    // P11 — taxa, rendimento projetado 12m, spread vs CDI, vencimento
+    const taxaAnual = conta.taxaAnual ?? null; // % a.a. (ex: 12.5)
+    const rendimentoProjetado12m = (taxaAnual != null && principal > 0)
+      ? principal * (taxaAnual / 100)
+      : null;
+    const spreadVsCDI = (taxaAnual != null && taxaCDIReferencia > 0)
+      ? taxaAnual - taxaCDIReferencia
+      : null;
+
+    const dataVencimento = conta.dataVencimento ?? null;
+    const diasParaVencer = dataVencimento ? diffDaysISO(dataReferencia, dataVencimento) : null;
+    const alertaVencimento = diasParaVencer != null && diasParaVencer >= 0 && diasParaVencer <= diasAlertaVencimento;
+    const vencida = diasParaVencer != null && diasParaVencer < 0;
+
     return {
       id: conta.id,
       apelido: conta.apelido,
@@ -74,6 +88,14 @@ export function calcularAplicacoesFinanceiras({ contasBancarias, lancamentos, da
       irCalculado,
       rendimentoLiquido,
       incompleto: semDadoDePrazo || !conta.modalidade,
+      // P11
+      taxaAnual,
+      rendimentoProjetado12m,
+      spreadVsCDI,
+      dataVencimento,
+      diasParaVencer,
+      alertaVencimento,
+      vencida,
     };
   });
 
@@ -82,7 +104,8 @@ export function calcularAplicacoesFinanceiras({ contasBancarias, lancamentos, da
     rendimentoBruto: acc.rendimentoBruto + l.rendimentoBruto,
     irCalculado: acc.irCalculado + (l.irCalculado ?? 0),
     rendimentoLiquido: acc.rendimentoLiquido + (l.rendimentoLiquido ?? l.rendimentoBruto),
-  }), { principal: 0, rendimentoBruto: 0, irCalculado: 0, rendimentoLiquido: 0 });
+    rendimentoProjetado12m: acc.rendimentoProjetado12m + (l.rendimentoProjetado12m ?? 0),
+  }), { principal: 0, rendimentoBruto: 0, irCalculado: 0, rendimentoLiquido: 0, rendimentoProjetado12m: 0 });
 
   return { linhas, totais };
 }

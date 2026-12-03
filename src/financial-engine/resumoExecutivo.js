@@ -11,7 +11,7 @@ import { calcularDRE } from "./dre.js";
 import { calcularDFC } from "./dfc.js";
 import { excluirTransferencias } from "./lancamentos.js";
 import { construirOrcadoRealizado } from "./orcadoRealizado.js";
-import { calcularAlertasExecutivos } from "./alertas.js";
+import { calcularAlertasExecutivos, calcularIndicadoresCicloFinanceiro, JANELA_CICLO_DIAS } from "./alertas.js";
 
 function achatarOrcado(nos) {
   return nos.flatMap((n) => [
@@ -49,22 +49,25 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
   // Disponível" ao lado sem nenhuma explicação (aplicação financeira não é
   // caixa disponível pra projetar).
   const posicao = calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, dataReferencia);
+  // Regra do dono: projeções, cobertura e alertas de falta de caixa partem do
+  // Disponível + aplicações de liquidez diária (D+0) — ver ehLiquidezDiaria.
+  const caixaProjecao = posicao.caixaComLiquidezDiaria;
   const serie30 = buildFluxoCaixaDiario({
-    lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel,
+    lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao,
     dataReferencia, diasHorizonte: 30,
   });
   const menor30 = menorPontoDaSerie(serie30);
-  const caixaProjetado30 = serie30[serie30.length - 1]?.saldo ?? posicao.disponivel;
+  const caixaProjetado30 = serie30[serie30.length - 1]?.saldo ?? caixaProjecao;
 
   // Horizontes adicionais de projeção (7 / 15 / 60 / 90 dias)
-  const serie7  = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 7 });
-  const serie15 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 15 });
-  const serie60 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 60 });
-  const serie90 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 90 });
-  const caixaProjetado7  = serie7[serie7.length   - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado15 = serie15[serie15.length - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado60 = serie60[serie60.length - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado90 = serie90[serie90.length - 1]?.saldo ?? posicao.disponivel;
+  const serie7  = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 7 });
+  const serie15 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 15 });
+  const serie60 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 60 });
+  const serie90 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 90 });
+  const caixaProjetado7  = serie7[serie7.length   - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado15 = serie15[serie15.length - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado60 = serie60[serie60.length - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado90 = serie90[serie90.length - 1]?.saldo ?? caixaProjecao;
   const piorPonto90 = menorPontoDaSerie(serie90);
 
   // DFC do mês corrente, para o waterfall executivo — mesmo cálculo/período
@@ -91,6 +94,17 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     return ano === anoRef && mesesYTD.includes(mes - 1) && l.situacao === "Realizado";
   });
   const dreYTD = calcularDRE(lancamentosYTD, entidades.planoDeContas);
+
+  // P4 — Faturamento dia e mês (caixa, Realizado, Entrada sem transferência)
+  // Regime de Caixa: dataPagamento (não competencia), igual ao DFC.
+  const dataHoje = dataReferencia; // "YYYY-MM-DD"
+  const inicioMesStr = startOfMonthISO(anoRef, hoje.getMonth());
+  const faturamentoHoje = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento === dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
+  const faturamentoMes = excluirTransferencias(lancamentosFiltrados)
+    .filter((l) => l.tipo === "Entrada" && l.situacao === "Realizado" && l.dataPagamento && l.dataPagamento >= inicioMesStr && l.dataPagamento <= dataHoje)
+    .reduce((s, l) => s + l.valor, 0);
 
   const arvoreMes = construirOrcadoRealizado({
     planoDeContas: entidades.planoDeContas, orcamentoItens: entidades.orcamentoItens, lancamentos: entidades.lancamentos,
@@ -125,9 +139,30 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     ...c, nome: entidades.fornecedores.find((f) => f.id === c.id)?.nome ?? "—",
   }));
 
+  // P27: lançamentos Previsto (AR + AP) sem dataPagamento — para detectar
+  // títulos não conciliados com vencimento já passado.
+  const lancamentosPrevistos = lancamentosFiltrados.filter((l) => !l.transferencia);
+
+  // P15 — prazos médios / cobertura sobre a janela móvel de caixa realizado
+  // (dataPagamento em ]hoje − 90d, hoje]), sem transferências internas.
+  const inicioJanelaCiclo = addDaysISO(dataReferencia, -JANELA_CICLO_DIAS);
+  const realizadosJanela = excluirTransferencias(lancamentosFiltrados).filter(
+    (l) => l.situacao === "Realizado" && l.dataPagamento && l.dataPagamento > inicioJanelaCiclo && l.dataPagamento <= dataReferencia
+  );
+  const cicloFinanceiro = calcularIndicadoresCicloFinanceiro({
+    carteiraAR: agingAR.totalCarteira,
+    carteiraAP: agingAP.totalCarteira,
+    recebidoJanela: realizadosJanela.filter((l) => l.tipo === "Entrada").reduce((s, l) => s + l.valor, 0),
+    pagoJanela: realizadosJanela.filter((l) => l.tipo === "Saída").reduce((s, l) => s + l.valor, 0),
+    caixaDisponivel: posicao.disponivel,
+    caixaCobertura: caixaProjecao,
+    aplicacoes: posicao.aplicacoes,
+  });
+
   const alertas = calcularAlertasExecutivos({
-    caixaConsolidado: posicao.disponivel, menorProjetado: menor30, parametros, agingAR, agingAP,
+    caixaConsolidado: caixaProjecao, menorProjetado: menor30, parametros, agingAR, agingAP,
     concentracaoClientes, concentracaoFornecedores, desviosOrcamentarios: desviosPorGrupo, vencimentosProximosAP: vencAP, vencimentosProximosAR: vencAR,
+    lancamentosPrevistos, dataReferencia, cicloFinanceiro,
   });
 
   // Comando sweep-automatico-b: sweep executado HOJE vira uma linha
@@ -148,6 +183,8 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     caixa: {
       disponivel: posicao.disponivel,
       totalConsolidado: posicao.total,
+      aplicacoesLiquidezDiaria: posicao.aplicacoesLiquidezDiaria,
+      caixaComLiquidezDiaria: caixaProjecao,
       projetado7dias: caixaProjetado7,
       projetado15dias: caixaProjetado15,
       projetado30dias: caixaProjetado30,
@@ -160,6 +197,7 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
       indiceLiquidezSeca: calcularLiquidezSeca(posicao.disponivel, agingAR.totalCarteira, agingAP.totalCarteira),
       indiceLiquidezCorrente: calcularLiquidezCorrente(posicao.disponivel, posicao.aplicacoes, agingAR.totalCarteira, agingAP.totalCarteira),
     },
+    cicloFinanceiro,
     contasReceber: {
       totalEmAberto: agingAR.totalCarteira,
       totalVencido: agingAR.totalVencido,
@@ -178,6 +216,12 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     dreYTD: {
       receitaBruta: dreYTD.receitaBruta,
       ebitda: dreYTD.ebitda,
+    },
+    // P4 — Faturamento dia/mês (caixa, Realizado, Entrada)
+    faturamento: {
+      hoje: faturamentoHoje,
+      mes: faturamentoMes,
+      ytd: dreYTD.receitaBruta, // Competência YTD (já calculado acima, reexportado aqui por clareza)
     },
     orcadoRealizado: {
       desvioTotalVsOrcamento,

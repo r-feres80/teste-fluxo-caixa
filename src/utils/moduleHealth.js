@@ -47,9 +47,9 @@ export function calcularSaudeModulos(resumo) {
 
   const liquidez = classificarLiquidez(resumo.caixa.indiceLiquidezCaixa);
   const inadimplencia = classificarInadimplencia(resumo.contasReceber.inadimplenciaPct);
-  const contasPagar = piorPorTipoDeAlerta(alertasPorTipo, ["titulos_vencidos_pagar", "pagamentos_proximos", "concentracao_fornecedor"]);
-  const contasReceber = piorPorTipoDeAlerta(alertasPorTipo, ["titulos_vencidos_receber", "recebimentos_atraso_relevantes", "concentracao_cliente"]);
-  const fluxoCaixa = piorPorTipoDeAlerta(alertasPorTipo, ["liquidez", "caixa_abaixo_minimo", "caixa_projetado_abaixo_minimo"]);
+  const contasPagar = piorPorTipoDeAlerta(alertasPorTipo, ["titulos_vencidos_pagar", "pagamentos_proximos", "concentracao_fornecedor", "pmp_abaixo_limite"]);
+  const contasReceber = piorPorTipoDeAlerta(alertasPorTipo, ["titulos_vencidos_receber", "recebimentos_atraso_relevantes", "concentracao_cliente", "pmr_acima_limite"]);
+  const fluxoCaixa = piorPorTipoDeAlerta(alertasPorTipo, ["liquidez", "caixa_abaixo_minimo", "caixa_projetado_abaixo_minimo", "ciclo_financeiro_alto", "cobertura_caixa_baixa", "liquidez_abaixo_meta"]);
   const orcadoRealizado = piorPorTipoDeAlerta(alertasPorTipo, ["desvio_orcamentario"]);
 
   const saude = {
@@ -105,6 +105,18 @@ export function gerarInsightDoDia(resumo) {
         return `Concentração de carteira: ${alerta.pct.toFixed(0)}% em um único cliente.`;
       case "concentracao_fornecedor":
         return `Concentração de carteira: ${alerta.pct.toFixed(0)}% em um único fornecedor.`;
+      case "cobertura_caixa_baixa":
+        return `Caixa cobre só ${alerta.dias.toFixed(0)} dias de saídas médias (mínimo ${alerta.limite}).`;
+      case "liquidez_abaixo_meta":
+        return alerta.correnteBaixa
+          ? `Liquidez corrente em ${alerta.corrente.toFixed(2)}x, abaixo da meta de ${alerta.metaCorrente}x.`
+          : `Liquidez seca em ${alerta.seca.toFixed(2)}x, abaixo da meta de ${alerta.metaSeca}x.`;
+      case "ciclo_financeiro_alto":
+        return `Ciclo financeiro em ${alerta.dias.toFixed(0)} dias, acima do limite de ${alerta.limite}.`;
+      case "pmr_acima_limite":
+        return `Prazo médio de recebimento em ${alerta.dias.toFixed(0)} dias (limite ${alerta.limite}).`;
+      case "pmp_abaixo_limite":
+        return `Prazo médio de pagamento em ${alerta.dias.toFixed(0)} dias (mínimo ${alerta.limite}).`;
       default:
         return "Há pontos de atenção nos indicadores financeiros.";
     }

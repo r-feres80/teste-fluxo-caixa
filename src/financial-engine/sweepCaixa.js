@@ -4,7 +4,7 @@
 // (não alterado, fora de escopo do comando sweep-automatico-b): contas
 // líquidas com maior saldo primeiro, "conta principal" de Aplicação por
 // empresa = menor id numérico cadastrado pra ela.
-import { calcularSaldoConta } from "./tesouraria.js";
+import { calcularSaldoConta, contaAplicacaoSweep } from "./tesouraria.js";
 
 export function calcularSweepCaixa({ contasBancarias, lancamentos, hoje, caixaMinimo }) {
   const contasLiquidas = contasBancarias.filter((c) => c.ativo && c.semLiquidez !== "true");
@@ -19,8 +19,7 @@ export function calcularSweepCaixa({ contasBancarias, lancamentos, hoje, caixaMi
   }
 
   const contasAplicacao = contasBancarias.filter((c) => c.ativo && c.semLiquidez === "true");
-  const contaPrincipalAplicacao = (empresaId) =>
-    contasAplicacao.filter((c) => c.empresaId === empresaId).sort((a, b) => Number(a.id.slice(2)) - Number(b.id.slice(2)))[0];
+  const contaPrincipalAplicacao = (empresaId) => contaAplicacaoSweep(contasAplicacao, empresaId);
 
   // Tolerância de meio centavo: soma/subtração de ponto flutuante pode
   // deixar `restante` num resíduo tipo 0.0000000003 em vez de exatamente

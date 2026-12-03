@@ -7,6 +7,7 @@
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
 export const DEMO_DATA_VERSION = "2026-11-25-v5"; // Step 2: P&D plano de contas + lançamentos + orçamento (CPC 04)
 
+import { todayISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
 import clientesImportados from "./clientesImportados.json" with { type: "json" };
 import fornecedoresImportados from "./fornecedoresImportados.json" with { type: "json" };
@@ -91,12 +92,15 @@ export const demoBancos = [
 const demoContasBancariasBase = [
   { id: "cb1", bancoId: "b2", empresaId: "e1", apelido: "Conta Movimento", agencia: "1234", numero: "56789-0", saldoInicial: 395000, semLiquidez: "false", ativo: true },
   { id: "cb2", bancoId: "b1", empresaId: "e1", apelido: "Conta Movimento", agencia: "5678", numero: "12345-6", saldoInicial: 342000, semLiquidez: "false", ativo: true },
-  { id: "cb3", bancoId: "b2", empresaId: "e1", apelido: "Aplicação CDB", agencia: "1234", numero: "99887-1", saldoInicial: 150000, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2025-11-01" },
+  // cb3 = CDB DI com liquidez diária (D+0), premissa explícita (liquidezDiaria);
+  // também é a conta destino do sweep. LCI (carência), Tesouro Selic (D+1) e
+  // tranches CDB (cb9–cb11, prazo) NÃO são D+0.
+  { id: "cb3", bancoId: "b2", empresaId: "e1", apelido: "Aplicação CDB", agencia: "1234", numero: "99887-1", saldoInicial: 150000, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2025-11-01", dataVencimento: "2026-12-15", liquidezDiaria: true },
   { id: "cb4", bancoId: "b3", empresaId: "e1", apelido: "Conta Movimento", agencia: "4321", numero: "34521-9", saldoInicial: 328170, semLiquidez: "false", ativo: true },
   { id: "cb5", bancoId: "b4", empresaId: "e1", apelido: "Conta Movimento", agencia: "9012", numero: "34567-8", saldoInicial: 325000, semLiquidez: "false", ativo: true },
   { id: "cb6", bancoId: "b5", empresaId: "e1", apelido: "Conta Movimento", agencia: "3456", numero: "78901-2", saldoInicial: 323000, semLiquidez: "false", ativo: true },
-  { id: "cb7", bancoId: "b1", empresaId: "e1", apelido: "Aplicação LCI", agencia: "5678", numero: "77123-4", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "LCI", taxaAnual: 10.8, dataAplicacao: "2026-06-01" },
-  { id: "cb8", bancoId: "b3", empresaId: "e1", apelido: "Aplicação Tesouro Selic", agencia: "4321", numero: "88456-2", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "Tesouro Selic", taxaAnual: 11.9, dataAplicacao: "2024-01-15" },
+  { id: "cb7", bancoId: "b1", empresaId: "e1", apelido: "Aplicação LCI", agencia: "5678", numero: "77123-4", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "LCI", taxaAnual: 10.8, dataAplicacao: "2026-06-01", dataVencimento: "2027-06-01" },
+  { id: "cb8", bancoId: "b3", empresaId: "e1", apelido: "Aplicação Tesouro Selic", agencia: "4321", numero: "88456-2", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "Tesouro Selic", taxaAnual: 11.9, dataAplicacao: "2024-01-15", dataVencimento: "2026-01-15" },
   // cb9/cb10/cb11 — cenário "aperto de tesouraria" (comando
   // cenario-tesouraria-aperto): varredura de quase todo o saldo líquido
   // (cb1/cb2/cb4/cb5/cb6) pra 3 tranches de CDB, via aporte real
@@ -104,9 +108,9 @@ const demoContasBancariasBase = [
   // saldoInicial=0, todo o principal vem do aporte, mesmo padrão de
   // cb7/cb8. Resultado: Disponível cai pra R$10.000 (mínimo operacional),
   // Aplicações sobe na mesma proporção — nenhum caixa criado/destruído.
-  { id: "cb9", bancoId: "b2", empresaId: "e1", apelido: "Aplicação CDB - Tranche 1", agencia: "1234", numero: "55201-3", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-05-11" },
-  { id: "cb10", bancoId: "b1", empresaId: "e1", apelido: "Aplicação CDB - Tranche 2", agencia: "5678", numero: "55202-1", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-06-11" },
-  { id: "cb11", bancoId: "b1", empresaId: "e1", apelido: "Aplicação CDB - Tranche 3", agencia: "5678", numero: "55203-8", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-07-31" },
+  { id: "cb9", bancoId: "b2", empresaId: "e1", apelido: "Aplicação CDB - Tranche 1", agencia: "1234", numero: "55201-3", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-05-11", dataVencimento: "2027-05-11" },
+  { id: "cb10", bancoId: "b1", empresaId: "e1", apelido: "Aplicação CDB - Tranche 2", agencia: "5678", numero: "55202-1", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-06-11", dataVencimento: "2027-06-11" },
+  { id: "cb11", bancoId: "b1", empresaId: "e1", apelido: "Aplicação CDB - Tranche 3", agencia: "5678", numero: "55203-8", saldoInicial: 0, semLiquidez: "true", ativo: true, modalidade: "CDB", taxaAnual: 12.5, dataAplicacao: "2026-07-31", dataVencimento: "2027-07-31" },
 ];
 
 export const demoProjetos = [
@@ -272,7 +276,27 @@ export const demoCentrosCusto = [
 // dentro da faixa, ficou exatamente igual) nem em AP/AR/saldoInicial. Caixa
 // Disponível e Liquidez voltam a ter faixa-alvo, agora DERIVADA da
 // Liquidez-alvo × AP em aberto. Ver scripts/verificar-massa-sintetica.mjs.
-export const demoLancamentos = lancamentosImportadosRaw;
+// Regra do dono (AP em dia): a empresa demo paga em dia, então o card "AP
+// vencido" deve ficar em R$ 0 — só mostra atraso pontual real. Causa raiz do
+// R$ 73.288 vencido: as datas da massa são FIXAS e envelhecem; títulos de Saída
+// Previsto/Em aberto passavam do vencimento a cada dia. Correção relativa à
+// data de carga (vale nos próximos dias, sem regerar o JSON): título de Saída
+// não pago com vencimento < hoje é baixado como Realizado, pago NO vencimento.
+// NÃO mexe em: Entradas (inadimplência AR é intencional), transferências,
+// e cenário de aperto de tesouraria (IMP-/FOLHA-202608-). Lançamentos
+// "Gerado —" de Saída também são baixados: regra do dono (03/12/2026) é AP
+// vencido = R$ 0,00 na demo; a proteção do CLAUDE.md vale para recalibração de AR.
+const DOCS_APERTO = /^(IMP|FOLHA)-202608-/;
+export function baixarAPVencidoDemo(lancamentos, hoje) {
+  return lancamentos.map((l) => {
+    if (l.tipo !== "Saída" || l.transferencia) return l;
+    if (l.situacao !== "Previsto" && l.situacao !== "Em aberto") return l;
+    if (l.dataPagamento || !(l.dataVencimento < hoje)) return l;
+    if (DOCS_APERTO.test(l.documento || "")) return l;
+    return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
+  });
+}
+export const demoLancamentos = baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO());
 export const demoContasBancarias = demoContasBancariasBase;
 
 // Comando consolidado, Bloco 2 (decisão do usuário): removida a geração

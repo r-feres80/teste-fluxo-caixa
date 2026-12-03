@@ -26,12 +26,43 @@ export function calcularSaldoPorEmpresa(contasBancarias, lancamentos, dataRefere
   return porEmpresa;
 }
 
+/** Conta de Aplicação que recebe o sweep de uma empresa: a de menor id entre
+ * as aplicações ativas. Exportada para a Tesouraria reconhecer essa conta
+ * como liquidez diária (D+0) sem duplicar o critério. */
+export function contaAplicacaoSweep(contasBancarias, empresaId) {
+  return contasBancarias
+    .filter((c) => c.ativo && c.semLiquidez === "true" && c.empresaId === empresaId)
+    // Ordem natural do id ("cb3" < "cb10"); Number(id.slice(2)) virava NaN
+    // em ids fora do padrão "cbN" e deixava a ordenação indefinida.
+    .sort((a, b) => String(a.id).localeCompare(String(b.id), "pt-BR", { numeric: true }))[0];
+}
+
+/**
+ * Aplicação de liquidez diária (D+0): resgatável no mesmo dia, entra nas
+ * projeções e na cobertura de caixa. Reconhecida SOMENTE pelo campo explícito
+ * `liquidezDiaria: true` (premissa: o modelo não tinha campo de
+ * liquidez/resgate; criado para CDB DI e afins). Na demo, a cb3 (CDB DI,
+ * destino do sweep) tem a flag.
+ */
+export function ehLiquidezDiaria(conta, contasBancarias) {
+  if (conta.semLiquidez !== "true" || !conta.ativo) return false;
+  // Só a flag explícita: a conta destino do sweep pode ser LCI ou CDB com
+  // prazo (achado de revisão), então não é presumida D+0.
+  return conta.liquidezDiaria === true;
+}
+
 export function calcularPosicaoConsolidada(contasBancarias, lancamentos, dataReferencia) {
   const saldos = calcularSaldosPorConta(contasBancarias.filter((c) => c.ativo), lancamentos, dataReferencia);
   const total = saldos.reduce((s, { saldo }) => s + saldo, 0);
   const aplicacoes = saldos.filter(({ conta }) => conta.semLiquidez === "true").reduce((s, { saldo }) => s + saldo, 0);
   const disponivel = total - aplicacoes;
-  return { total, aplicacoes, disponivel, saldos };
+  // Regra do dono (projeções/cobertura/alertas de falta de caixa): somam as
+  // aplicações de liquidez diária (D+0). Disponível continua SEM aplicações.
+  const aplicacoesLiquidezDiaria = saldos
+    .filter(({ conta }) => ehLiquidezDiaria(conta, contasBancarias))
+    .reduce((s, { saldo }) => s + saldo, 0);
+  const caixaComLiquidezDiaria = disponivel + aplicacoesLiquidezDiaria;
+  return { total, aplicacoes, disponivel, aplicacoesLiquidezDiaria, caixaComLiquidezDiaria, saldos };
 }
 
 /** Entradas/Saídas do dia — só movimento operacional real (exclui transferências internas). */

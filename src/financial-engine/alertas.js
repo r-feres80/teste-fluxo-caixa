@@ -1,6 +1,11 @@
+import { DEFAULT_PARAMETROS } from "../config/appConfig.js";
+import { calcularDSOouDPO } from "./aging.js";
+import { calcularCoberturaCaixaDias, calcularLiquidezCorrente, calcularLiquidezSeca } from "./indicadoresCaixa.js";
+
 export function calcularAlertasExecutivos({
   caixaConsolidado, menorProjetado, parametros, agingAR, agingAP, concentracaoClientes, concentracaoFornecedores,
-  desviosOrcamentarios, vencimentosProximosAP, vencimentosProximosAR,
+  desviosOrcamentarios, vencimentosProximosAP, vencimentosProximosAR, lancamentosPrevistos, dataReferencia,
+  cicloFinanceiro,
 }) {
   const alertas = [];
 
@@ -42,5 +47,114 @@ export function calcularAlertasExecutivos({
     alertas.push({ tipo: "concentracao_fornecedor", severidade: "Média", pct: concentracaoFornecedores[0].pct, id: concentracaoFornecedores[0].id });
   }
 
+  // P27 — Conciliação pendente: lançamentos com situacao "Previsto" cujo
+  // vencimento já passou (< dataReferencia) e sem dataPagamento baixado.
+  // Indica título não conciliado — dado pode estar desatualizado e distorce
+  // o fluxo de caixa projetado. Severidade Média (não bloqueia liquidez, mas
+  // exige ação do operador financeiro para manter a base íntegra).
+  if (lancamentosPrevistos && dataReferencia) {
+    const pendentes = lancamentosPrevistos.filter(
+      (l) => l.situacao === "Previsto" && !l.dataPagamento && l.dataVencimento < dataReferencia
+    );
+    if (pendentes.length > 0) {
+      const totalPendente = pendentes.reduce((s, l) => s + l.valor, 0);
+      const entradas = pendentes.filter((l) => l.tipo === "Entrada").length;
+      const saidas = pendentes.filter((l) => l.tipo === "Saída").length;
+      alertas.push({
+        tipo: "conciliacao_pendente",
+        severidade: "Média",
+        qtd: pendentes.length,
+        valor: totalPendente,
+        entradas,
+        saidas,
+      });
+    }
+  }
+
+  // P15 — Ciclo financeiro e liquidez operacional. Os indicadores chegam
+  // prontos (calcularIndicadoresCicloFinanceiro, abaixo) — aqui só regra.
+  if (cicloFinanceiro) alertas.push(...alertasCicloFinanceiro(cicloFinanceiro, parametros));
+
   return alertas.sort((a, b) => (a.severidade === b.severidade ? 0 : a.severidade === "Alta" ? -1 : 1));
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// P15 — Ciclo financeiro e liquidez
+// ─────────────────────────────────────────────────────────────────────────
+// Janela móvel dos prazos médios: últimos 90 dias de caixa realizado até a
+// data de referência (suaviza sazonalidade de um mês isolado). As fórmulas são
+// as do engine — calcularDSOouDPO (aging.js) e calcularCoberturaCaixaDias /
+// calcularLiquidez* (indicadoresCaixa.js) —, mesmas usadas na FluxoCaixaPage.
+export const JANELA_CICLO_DIAS = 90;
+
+/**
+ * Indicadores de ciclo (puro). Entradas já agregadas pelo chamador:
+ * carteiras em aberto (aging), recebido/pago realizado na janela, caixa
+ * disponível, aplicações. Devolve PMR, PMP, ciclo, cobertura e liquidez.
+ */
+export function calcularIndicadoresCicloFinanceiro({
+  carteiraAR, carteiraAP, recebidoJanela, pagoJanela, caixaDisponivel, aplicacoes, caixaCobertura = caixaDisponivel, diasJanela = JANELA_CICLO_DIAS,
+}) {
+  const pmrDias = calcularDSOouDPO(carteiraAR, recebidoJanela, diasJanela);
+  const pmpDias = calcularDSOouDPO(carteiraAP, pagoJanela, diasJanela);
+  const cicloDias = pmrDias != null && pmpDias != null ? pmrDias - pmpDias : null;
+  return {
+    pmrDias,
+    pmpDias,
+    cicloDias,
+    // cobertura usa caixaCobertura (Disponível + aplicações D+0, regra do dono);
+    // liquidez seca/corrente seguem com o Disponível puro.
+    coberturaCaixaDias: calcularCoberturaCaixaDias(caixaCobertura, pagoJanela, diasJanela),
+    liquidezCorrente: calcularLiquidezCorrente(caixaDisponivel, aplicacoes, carteiraAR, carteiraAP),
+    liquidezSeca: calcularLiquidezSeca(caixaDisponivel, carteiraAR, carteiraAP),
+    diasJanela,
+  };
+}
+
+/**
+ * Regras P15 (parâmetros em DEFAULT_PARAMETROS, editáveis via parametros):
+ *  a) pmr_acima_limite       PMR > pmrMaxDias                        → Média
+ *  b) pmp_abaixo_limite      PMP < pmpMinDias                        → Média
+ *  c) ciclo_financeiro_alto  ciclo (PMR−PMP) > 0 e > limite, onde
+ *     limite = cicloFinanceiroMaxDias ?? (pmrMaxDias − pmpMinDias) = 15d
+ *     (pior ciclo ainda compatível com as duas metas)                → Média
+ *  d) cobertura_caixa_baixa  cobertura < coberturaCaixaMinDias       → Média;
+ *                            Alta se < metade do mínimo
+ *  e) liquidez_abaixo_meta   corrente < metaLiquidezCorrente ou
+ *                            seca < metaLiquidezSeca                 → Média;
+ *                            Alta se corrente < 1,0 (ativo < passivo)
+ * Indicador null (sem base de cálculo) nunca dispara alerta.
+ */
+export function alertasCicloFinanceiro(ind, parametros = {}) {
+  const p = { ...DEFAULT_PARAMETROS, ...parametros };
+  const out = [];
+  if (ind.pmrDias != null && ind.pmrDias > p.pmrMaxDias) {
+    out.push({ tipo: "pmr_acima_limite", severidade: "Média", dias: ind.pmrDias, limite: p.pmrMaxDias });
+  }
+  if (ind.pmpDias != null && ind.pmpDias < p.pmpMinDias) {
+    out.push({ tipo: "pmp_abaixo_limite", severidade: "Média", dias: ind.pmpDias, limite: p.pmpMinDias });
+  }
+  const limiteCiclo = p.cicloFinanceiroMaxDias ?? (p.pmrMaxDias - p.pmpMinDias);
+  if (ind.cicloDias != null && ind.cicloDias > 0 && ind.cicloDias > limiteCiclo) {
+    out.push({ tipo: "ciclo_financeiro_alto", severidade: "Média", dias: ind.cicloDias, limite: limiteCiclo, pmr: ind.pmrDias, pmp: ind.pmpDias });
+  }
+  if (ind.coberturaCaixaDias != null && ind.coberturaCaixaDias < p.coberturaCaixaMinDias) {
+    out.push({
+      tipo: "cobertura_caixa_baixa",
+      severidade: ind.coberturaCaixaDias < p.coberturaCaixaMinDias / 2 ? "Alta" : "Média",
+      dias: ind.coberturaCaixaDias, limite: p.coberturaCaixaMinDias,
+    });
+  }
+  const correnteBaixa = ind.liquidezCorrente != null && ind.liquidezCorrente < p.metaLiquidezCorrente;
+  const secaBaixa = ind.liquidezSeca != null && ind.liquidezSeca < p.metaLiquidezSeca;
+  if (correnteBaixa || secaBaixa) {
+    out.push({
+      tipo: "liquidez_abaixo_meta",
+      severidade: ind.liquidezCorrente != null && ind.liquidezCorrente < 1 ? "Alta" : "Média",
+      corrente: ind.liquidezCorrente, seca: ind.liquidezSeca,
+      metaCorrente: p.metaLiquidezCorrente, metaSeca: p.metaLiquidezSeca,
+      correnteBaixa, secaBaixa,
+    });
+  }
+  return out;
 }
