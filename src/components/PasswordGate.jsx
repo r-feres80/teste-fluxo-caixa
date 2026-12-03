@@ -108,7 +108,7 @@ export default function PasswordGate({ children }) {
           src="/cfobot.png"
           alt="CFO Bot"
           className="shrink-0 w-auto object-contain"
-          style={{ height: 260, maxWidth: "100%" }}
+          style={{ height: 320, maxWidth: "100%" }}
         />
 
         <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
