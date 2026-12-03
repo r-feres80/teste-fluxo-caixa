@@ -460,6 +460,7 @@ function NavModeToggle({ navMode, setNavMode, onLogout }) {
 // Mesmo controle de "Sair" (+ idioma) da NavModeToggle, mas sozinho — usado
 // na landing, que não tem o toggle sidebar/ícones (não existe tela ativa lá).
 function LogoutButton({ onLogout }) {
+  const { t } = useLanguage();
   return (
     <div className="fixed top-4 right-4 z-50 flex items-center gap-0.5 bg-vel-surface border border-vel-border rounded-lg shadow-lg p-1">
       <LanguageSwitcherPills />
