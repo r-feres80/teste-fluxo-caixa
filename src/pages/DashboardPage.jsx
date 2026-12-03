@@ -100,6 +100,11 @@ const TEXTO_ALERTA = {
   concentracao_cliente: (a) => `Concentração de cliente: ${a.pct.toFixed(0)}% da carteira em um único cliente — ver "Concentração por Cliente" em Contas a Receber.`,
   concentracao_fornecedor: (a) => `Concentração de fornecedor: ${a.pct.toFixed(0)}% da carteira em um único fornecedor — ver "Concentração por Fornecedor" em Contas a Pagar.`,
   sweep_executado: (a) => `Sweep executado: ${fmtBRL(a.valor)} → Aplicação (${fmtData(a.data)}) — ver "Transferências Internas" em Tesouraria.`,
+  pmr_acima_limite: (a) => `Prazo médio de recebimento em ${a.dias.toFixed(0)} dias, acima do limite de ${a.limite} dias — rever política de crédito/cobrança em Contas a Receber.`,
+  pmp_abaixo_limite: (a) => `Prazo médio de pagamento em ${a.dias.toFixed(0)} dias, abaixo do mínimo de ${a.limite} dias — negociar prazos com fornecedores em Contas a Pagar.`,
+  ciclo_financeiro_alto: (a) => `Ciclo financeiro de ${a.dias.toFixed(0)} dias (PMR ${a.pmr.toFixed(0)}d − PMP ${a.pmp.toFixed(0)}d), acima do limite de ${a.limite} dias — a operação financia clientes por mais tempo do que é financiada.`,
+  cobertura_caixa_baixa: (a) => `Caixa cobre só ${a.dias.toFixed(0)} dias de saídas médias (mínimo: ${a.limite} dias) — ver Fluxo de Caixa.`,
+  liquidez_abaixo_meta: (a) => `Liquidez abaixo da meta: ${[a.correnteBaixa && `corrente ${a.corrente.toFixed(2)}x (meta ${a.metaCorrente}x)`, a.secaBaixa && `seca ${a.seca.toFixed(2)}x (meta ${a.metaSeca}x)`].filter(Boolean).join(" · ")} — ver Tesouraria.`,
   conciliacao_pendente: (a) => `${a.qtd} título(s) Previsto(s) com vencimento passado não conciliado(s) (${fmtBRL(a.valor)} — ${a.entradas} a receber / ${a.saidas} a pagar) — baixar ou estornar em Contas a Receber / Pagar.`,
 };
 

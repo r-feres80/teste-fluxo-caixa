@@ -95,6 +95,9 @@ export const DEFAULT_PARAMETROS = {
   pmrMaxDias: 45,        // Prazo Médio de Recebimento máximo aceitável (dias)
   pmpMinDias: 30,        // Prazo Médio de Pagamento mínimo aceitável (dias)
   coberturaCaixaMinDias: 30, // Cobertura mínima de caixa em dias de despesa média
+  // Limite do ciclo financeiro (PMR − PMP). null = derivado: pmrMaxDias − pmpMinDias
+  // (15d com os padrões) — ver alertasCicloFinanceiro em financial-engine/alertas.js.
+  cicloFinanceiroMaxDias: null,
   // P11 — Comparativo CDI para Aplicações Financeiras
   taxaCDIReferencia: 10.5, // CDI de referência (% a.a.) — atualizar conforme BACEN
   diasAlertaVencimentoAplicacao: 30, // Alerta de vencimento próximo (dias antes)

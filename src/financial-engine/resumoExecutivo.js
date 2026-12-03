@@ -11,7 +11,7 @@ import { calcularDRE } from "./dre.js";
 import { calcularDFC } from "./dfc.js";
 import { excluirTransferencias } from "./lancamentos.js";
 import { construirOrcadoRealizado } from "./orcadoRealizado.js";
-import { calcularAlertasExecutivos } from "./alertas.js";
+import { calcularAlertasExecutivos, calcularIndicadoresCicloFinanceiro, JANELA_CICLO_DIAS } from "./alertas.js";
 
 function achatarOrcado(nos) {
   return nos.flatMap((n) => [
@@ -140,10 +140,25 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
   // títulos não conciliados com vencimento já passado.
   const lancamentosPrevistos = lancamentosFiltrados.filter((l) => !l.transferencia);
 
+  // P15 — prazos médios / cobertura sobre a janela móvel de caixa realizado
+  // (dataPagamento em ]hoje − 90d, hoje]), sem transferências internas.
+  const inicioJanelaCiclo = addDaysISO(dataReferencia, -JANELA_CICLO_DIAS);
+  const realizadosJanela = excluirTransferencias(lancamentosFiltrados).filter(
+    (l) => l.situacao === "Realizado" && l.dataPagamento && l.dataPagamento > inicioJanelaCiclo && l.dataPagamento <= dataReferencia
+  );
+  const cicloFinanceiro = calcularIndicadoresCicloFinanceiro({
+    carteiraAR: agingAR.totalCarteira,
+    carteiraAP: agingAP.totalCarteira,
+    recebidoJanela: realizadosJanela.filter((l) => l.tipo === "Entrada").reduce((s, l) => s + l.valor, 0),
+    pagoJanela: realizadosJanela.filter((l) => l.tipo === "Saída").reduce((s, l) => s + l.valor, 0),
+    caixaDisponivel: posicao.disponivel,
+    aplicacoes: posicao.aplicacoes,
+  });
+
   const alertas = calcularAlertasExecutivos({
     caixaConsolidado: posicao.disponivel, menorProjetado: menor30, parametros, agingAR, agingAP,
     concentracaoClientes, concentracaoFornecedores, desviosOrcamentarios: desviosPorGrupo, vencimentosProximosAP: vencAP, vencimentosProximosAR: vencAR,
-    lancamentosPrevistos, dataReferencia,
+    lancamentosPrevistos, dataReferencia, cicloFinanceiro,
   });
 
   // Comando sweep-automatico-b: sweep executado HOJE vira uma linha
@@ -176,6 +191,7 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
       indiceLiquidezSeca: calcularLiquidezSeca(posicao.disponivel, agingAR.totalCarteira, agingAP.totalCarteira),
       indiceLiquidezCorrente: calcularLiquidezCorrente(posicao.disponivel, posicao.aplicacoes, agingAR.totalCarteira, agingAP.totalCarteira),
     },
+    cicloFinanceiro,
     contasReceber: {
       totalEmAberto: agingAR.totalCarteira,
       totalVencido: agingAR.totalVencido,
