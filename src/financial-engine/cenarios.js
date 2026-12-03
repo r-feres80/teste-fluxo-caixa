@@ -29,3 +29,23 @@ export function aplicarPremissasCaixa({ caixaProjetadoBase, menorProjetadoBase, 
 }
 
 export const PREMISSAS_BASE = { receitaPct: 0, custosPct: 0, despesasPct: 0, percNaoRecebimento: 0, percAtrasoPagamento: 0 };
+
+// P13 — Tabela de sensibilidade (função pura, testável).
+// Linhas = Δ% Custos+Despesas (mesmo delta nos dois), colunas = Δ% Receita.
+// EBITDA: reaproveita aplicarPremissasDRE.
+// Caixa 90d (premissa documentada): o choque só alcança o que ainda vai
+// transitar pelo caixa no horizonte — recebíveis e pagáveis em aberto:
+//   caixa = caixaBase + receitaPct% × recebíveis − custosPct% × pagáveis
+// (o commit original usava custosPct/2 como "% de não recebimento" e
+// ignorava a receita, deixando todas as colunas iguais).
+export const STEPS_SENSIBILIDADE = [-20, -10, 0, 10, 20];
+
+export function calcularTabelaSensibilidade({ forecastDRE, caixaBase, recebiveisEmAberto, pagaveisEmAberto, stepsReceita = STEPS_SENSIBILIDADE, stepsCustos = STEPS_SENSIBILIDADE }) {
+  return stepsCustos.map((custosPct) =>
+    stepsReceita.map((receitaPct) => {
+      const dre = aplicarPremissasDRE(forecastDRE, { ...PREMISSAS_BASE, receitaPct, custosPct, despesasPct: custosPct });
+      const caixa = caixaBase + (receitaPct / 100) * recebiveisEmAberto - (custosPct / 100) * pagaveisEmAberto;
+      return { receitaPct, custosPct, ebitda: dre.ebitda, caixa };
+    })
+  );
+}

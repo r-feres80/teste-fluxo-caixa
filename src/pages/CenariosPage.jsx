@@ -10,44 +10,36 @@ import { calcularDRE } from "../financial-engine/dre.js";
 import { excluirTransferencias } from "../financial-engine/lancamentos.js";
 import { calcularPosicaoConsolidada } from "../financial-engine/tesouraria.js";
 import { buildFluxoCaixaDiario, menorPontoDaSerie } from "../financial-engine/fluxoCaixa.js";
-import { aplicarPremissasDRE, aplicarPremissasCaixa, PREMISSAS_BASE } from "../financial-engine/cenarios.js";
+import { aplicarPremissasDRE, aplicarPremissasCaixa, PREMISSAS_BASE, calcularTabelaSensibilidade, STEPS_SENSIBILIDADE } from "../financial-engine/cenarios.js";
 import { calcularCarteiraEAging } from "../financial-engine/aging.js";
 
 const SLIDER = ({ label, value, onChange }) => (
   <Field label={label}><input type="number" value={value} onChange={(e) => onChange(Number(e.target.value) || 0)} className={inputCls} /></Field>
 );
 
-// P13 — Tabela de sensibilidade: cruza variações de receita × custos+despesas
-// Cada célula mostra EBITDA e Caixa 90d para aquela combinação
-const STEPS_RECEITA = [-20, -10, 0, +10, +20]; // colunas
-const STEPS_CUSTOS  = [-20, -10, 0, +10, +20]; // linhas (mesmo delta aplicado a custos e despesas)
+// P13 — Tabela de sensibilidade: cruza variações de receita × custos+despesas.
+// Cálculo em financial-engine/cenarios.js (calcularTabelaSensibilidade).
+const STEPS_RECEITA = STEPS_SENSIBILIDADE; // colunas
+const STEPS_CUSTOS  = STEPS_SENSIBILIDADE; // linhas (mesmo delta em custos e despesas)
 
 function corCelula(valor, base) {
   if (base === 0) return "text-slate-400";
   const delta = valor - base;
-  if (delta > 0) return "text-emerald-400";
-  if (delta < 0) return "text-rose-400";
-  return "text-slate-300";
+  if (delta > 0) return "text-emerald-600";
+  if (delta < 0) return "text-rose-600";
+  return "text-slate-700";
 }
 
-function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbertos, pagaveisAbertos }) {
+function TabelaSensibilidade({ forecastDRE, caixaFim, recebiveisAbertos, pagaveisAbertos }) {
   const [metrica, setMetrica] = useState("ebitda"); // "ebitda" | "caixa"
 
   const baseEbitda = forecastDRE.ebitda;
   const baseCaixa = caixaFim;
 
-  const celulas = useMemo(() => {
-    return STEPS_CUSTOS.map((custosPct) =>
-      STEPS_RECEITA.map((receitaPct) => {
-        const dre = aplicarPremissasDRE(forecastDRE, { receitaPct, custosPct, despesasPct: custosPct, percNaoRecebimento: 0, percAtrasoPagamento: 0 });
-        const caixa = aplicarPremissasCaixa(
-          { caixaProjetadoBase: caixaFim, menorProjetadoBase: menorBase, recebiveisEmAberto: recebiveisAbertos, pagaveisEmAberto: pagaveisAbertos },
-          { percNaoRecebimento: custosPct > 0 ? custosPct / 2 : 0, percAtrasoPagamento: 0 }
-        );
-        return { ebitda: dre.ebitda, caixa: caixa.caixaProjetado };
-      })
-    );
-  }, [forecastDRE, caixaFim, menorBase, recebiveisAbertos, pagaveisAbertos]);
+  const celulas = useMemo(
+    () => calcularTabelaSensibilidade({ forecastDRE, caixaBase: caixaFim, recebiveisEmAberto: recebiveisAbertos, pagaveisEmAberto: pagaveisAbertos }),
+    [forecastDRE, caixaFim, recebiveisAbertos, pagaveisAbertos]
+  );
 
   const valor = (linha, col) => metrica === "ebitda" ? celulas[linha][col].ebitda : celulas[linha][col].caixa;
   const base = metrica === "ebitda" ? baseEbitda : baseCaixa;
@@ -60,7 +52,7 @@ function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbert
           <button
             key={m.id}
             onClick={() => setMetrica(m.id)}
-            className={`text-xs px-2 py-0.5 rounded border transition-colors ${metrica === m.id ? "bg-indigo-600 border-indigo-500 text-white" : "border-slate-600 text-slate-400 hover:border-slate-400"}`}
+            className={`text-xs px-2 py-0.5 rounded border transition-colors ${metrica === m.id ? "bg-blue-600 border-blue-600 text-white" : "border-slate-300 text-slate-500 hover:border-slate-400"}`}
           >
             {m.label}
           </button>
@@ -72,9 +64,9 @@ function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbert
         <table className="w-full text-xs border-collapse">
           <thead>
             <tr>
-              <th className="text-left text-slate-500 font-normal px-2 py-1 border-b border-slate-700">Custos / Receita</th>
+              <th className="text-left text-slate-500 font-normal px-2 py-1 border-b border-slate-200">Custos / Receita</th>
               {STEPS_RECEITA.map((r) => (
-                <th key={r} className="text-center text-slate-400 font-medium px-3 py-1 border-b border-slate-700">
+                <th key={r} className="text-center text-slate-500 font-medium px-3 py-1 border-b border-slate-200">
                   {r >= 0 ? `+${r}%` : `${r}%`}
                 </th>
               ))}
@@ -82,8 +74,8 @@ function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbert
           </thead>
           <tbody>
             {STEPS_CUSTOS.map((c, li) => (
-              <tr key={c} className={li % 2 === 0 ? "bg-white/[0.02]" : ""}>
-                <td className="text-slate-400 font-medium px-2 py-1.5 border-r border-slate-700/50">
+              <tr key={c} className={li % 2 === 0 ? "bg-slate-50" : ""}>
+                <td className="text-slate-500 font-medium px-2 py-1.5 border-r border-slate-200">
                   {c >= 0 ? `+${c}%` : `${c}%`}
                 </td>
                 {STEPS_RECEITA.map((_, ci) => {
@@ -92,7 +84,7 @@ function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbert
                   return (
                     <td
                       key={ci}
-                      className={`text-center px-3 py-1.5 font-mono tabular-nums ${corCelula(v, base)} ${isBase ? "ring-1 ring-inset ring-indigo-500/60 rounded bg-indigo-900/20" : ""}`}
+                      className={`text-center px-3 py-1.5 font-mono tabular-nums ${corCelula(v, base)} ${isBase ? "ring-1 ring-inset ring-blue-500/60 rounded bg-blue-50 font-semibold" : ""}`}
                     >
                       {fmtBRLShort(v)}
                     </td>
@@ -104,7 +96,7 @@ function TabelaSensibilidade({ forecastDRE, caixaFim, menorBase, recebiveisAbert
         </table>
       </div>
       <p className="text-xs text-slate-500 mt-2">
-        🟢 acima da base · 🔴 abaixo · célula destacada = cenário Base (Forecast). Δ Custos aplica o mesmo delta a Custos e Despesas.
+        🟢 acima da base · 🔴 abaixo · célula destacada = cenário Base (Forecast). Δ Custos aplica o mesmo delta a Custos e Despesas. Caixa 90d: choque aplicado só sobre recebíveis/pagáveis em aberto.
       </p>
     </Panel>
   );
@@ -219,7 +211,6 @@ export default function CenariosPage({ data }) {
       <TabelaSensibilidade
         forecastDRE={forecastDRE}
         caixaFim={caixaFim}
-        menorBase={menor.saldo}
         recebiveisAbertos={recebiveisAbertos}
         pagaveisAbertos={pagaveisAbertos}
       />
