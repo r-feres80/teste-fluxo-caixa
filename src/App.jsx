@@ -251,18 +251,6 @@ function LandingPage({ onSelect, onLogout, resumo, saude, usage }) {
             <List size={14} />{t("chrome.verComoLista")}
           </button>
         </div>
-        <div
-          className="font-extrabold text-4xl tracking-tight"
-          style={{
-            background: "linear-gradient(90deg,#1D4ED8 0%,#0EA5E9 55%,#22D3EE 100%)",
-            WebkitBackgroundClip: "text",
-            backgroundClip: "text",
-            color: "transparent",
-          }}
-        >
-          {APP_NAME}
-        </div>
-        <div className="text-base mt-2 text-slate-500">{t("chrome.tagline")}</div>
       </div>
 
       {/* Insight */}
