@@ -122,11 +122,11 @@ export default function CenariosPage({ data }) {
 
   const contasFiltradas = entidades.contasBancarias.filter((c) => c.ativo && (filtros.empresaId === "TODAS" || c.empresaId === filtros.empresaId));
 
-  // P13 — usa dataReferencia do sistema e posicao.disponivel (líquido, sem aplicações)
+  // P13 — dataReferencia do sistema; projeção parte do Disponível + aplicações D+0 (regra do dono)
   const posicao = useMemo(() => calcularPosicaoConsolidada(contasFiltradas, entidades.lancamentos, dataReferencia), [contasFiltradas, entidades.lancamentos, dataReferencia]);
-  const serie = useMemo(() => buildFluxoCaixaDiario({ lancamentos: entidades.lancamentos.filter((l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId), saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 90 }), [entidades.lancamentos, filtros.empresaId, posicao.disponivel, dataReferencia]);
+  const serie = useMemo(() => buildFluxoCaixaDiario({ lancamentos: entidades.lancamentos.filter((l) => filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId), saldoInicialConsolidado: posicao.caixaComLiquidezDiaria, dataReferencia, diasHorizonte: 90 }), [entidades.lancamentos, filtros.empresaId, posicao.caixaComLiquidezDiaria, dataReferencia]);
   const menor = useMemo(() => menorPontoDaSerie(serie), [serie]);
-  const caixaFim = serie[serie.length - 1]?.saldo ?? posicao.disponivel;
+  const caixaFim = serie[serie.length - 1]?.saldo ?? posicao.caixaComLiquidezDiaria;
 
   const recebiveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId) && l.tipo === "Entrada" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, filtros.empresaId, dataReferencia]);
   const pagaveisAbertos = useMemo(() => calcularCarteiraEAging(entidades.lancamentos.filter((l) => (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId) && l.tipo === "Saída" && !l.transferencia), dataReferencia).totalCarteira, [entidades.lancamentos, filtros.empresaId, dataReferencia]);

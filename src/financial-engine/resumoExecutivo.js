@@ -49,22 +49,25 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
   // Disponível" ao lado sem nenhuma explicação (aplicação financeira não é
   // caixa disponível pra projetar).
   const posicao = calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, dataReferencia);
+  // Regra do dono: projeções, cobertura e alertas de falta de caixa partem do
+  // Disponível + aplicações de liquidez diária (D+0) — ver ehLiquidezDiaria.
+  const caixaProjecao = posicao.caixaComLiquidezDiaria;
   const serie30 = buildFluxoCaixaDiario({
-    lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel,
+    lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao,
     dataReferencia, diasHorizonte: 30,
   });
   const menor30 = menorPontoDaSerie(serie30);
-  const caixaProjetado30 = serie30[serie30.length - 1]?.saldo ?? posicao.disponivel;
+  const caixaProjetado30 = serie30[serie30.length - 1]?.saldo ?? caixaProjecao;
 
   // Horizontes adicionais de projeção (7 / 15 / 60 / 90 dias)
-  const serie7  = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 7 });
-  const serie15 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 15 });
-  const serie60 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 60 });
-  const serie90 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 90 });
-  const caixaProjetado7  = serie7[serie7.length   - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado15 = serie15[serie15.length - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado60 = serie60[serie60.length - 1]?.saldo ?? posicao.disponivel;
-  const caixaProjetado90 = serie90[serie90.length - 1]?.saldo ?? posicao.disponivel;
+  const serie7  = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 7 });
+  const serie15 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 15 });
+  const serie60 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 60 });
+  const serie90 = buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: caixaProjecao, dataReferencia, diasHorizonte: 90 });
+  const caixaProjetado7  = serie7[serie7.length   - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado15 = serie15[serie15.length - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado60 = serie60[serie60.length - 1]?.saldo ?? caixaProjecao;
+  const caixaProjetado90 = serie90[serie90.length - 1]?.saldo ?? caixaProjecao;
   const piorPonto90 = menorPontoDaSerie(serie90);
 
   // DFC do mês corrente, para o waterfall executivo — mesmo cálculo/período
@@ -152,11 +155,12 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     recebidoJanela: realizadosJanela.filter((l) => l.tipo === "Entrada").reduce((s, l) => s + l.valor, 0),
     pagoJanela: realizadosJanela.filter((l) => l.tipo === "Saída").reduce((s, l) => s + l.valor, 0),
     caixaDisponivel: posicao.disponivel,
+    caixaCobertura: caixaProjecao,
     aplicacoes: posicao.aplicacoes,
   });
 
   const alertas = calcularAlertasExecutivos({
-    caixaConsolidado: posicao.disponivel, menorProjetado: menor30, parametros, agingAR, agingAP,
+    caixaConsolidado: caixaProjecao, menorProjetado: menor30, parametros, agingAR, agingAP,
     concentracaoClientes, concentracaoFornecedores, desviosOrcamentarios: desviosPorGrupo, vencimentosProximosAP: vencAP, vencimentosProximosAR: vencAR,
     lancamentosPrevistos, dataReferencia, cicloFinanceiro,
   });
@@ -179,6 +183,8 @@ export function construirResumoExecutivo({ entidades, filtros, parametros }) {
     caixa: {
       disponivel: posicao.disponivel,
       totalConsolidado: posicao.total,
+      aplicacoesLiquidezDiaria: posicao.aplicacoesLiquidezDiaria,
+      caixaComLiquidezDiaria: caixaProjecao,
       projetado7dias: caixaProjetado7,
       projetado15dias: caixaProjetado15,
       projetado30dias: caixaProjetado30,

@@ -207,3 +207,57 @@ describe("P4 — projeções +15/+60/+90d e faturamento dia/mês/YTD", () => {
     expect(r.faturamento).toEqual({ hoje: 1000, mes: 3000, ytd: 7000 });
   });
 });
+
+// ── Regra do dono: aplicações de liquidez diária (D+0) nas projeções ──────
+import { calcularPosicaoConsolidada, ehLiquidezDiaria } from "../tesouraria.js";
+
+describe("Liquidez diária (D+0) em projeções e cobertura", () => {
+  beforeAll(() => { vi.useFakeTimers(); vi.setSystemTime(new Date(2026, 5, 15, 12, 0, 0)); });
+  afterAll(() => vi.useRealTimers());
+
+  const contaLiq = { id: "c1", empresaId: "e1", ativo: true, semLiquidez: "false", saldoInicial: 5000 };
+  const apD0 = { id: "c2", empresaId: "e1", ativo: true, semLiquidez: "true", saldoInicial: 100000 }; // destino do sweep (menor id)
+  const apPrazo = { id: "c3", empresaId: "e1", ativo: true, semLiquidez: "true", saldoInicial: 50000 }; // sem liquidezDiaria
+  // Saída prevista de 40.000 em +10d; pago 90.000 em 90d → 1.000/dia
+  const lancs = [
+    lanc({ contaBancariaId: "c1", tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-25", valor: 40000 }),
+    lanc({ contaBancariaId: "x", tipo: "Saída", situacao: "Realizado", dataPagamento: "2026-05-01", dataVencimento: "2026-05-01", valor: 90000 }),
+    lanc({ contaBancariaId: "x", tipo: "Entrada", situacao: "Realizado", dataPagamento: "2026-05-01", dataVencimento: "2026-05-01", valor: 90000 }),
+  ];
+  const resumo = (contas) => construirResumoExecutivo({
+    entidades: { contasBancarias: contas, lancamentos: lancs, planoDeContas: [], orcamentoItens: [], centrosCusto: [], clientes: [], fornecedores: [], sweepLog: [] },
+    filtros: { empresaId: "TODAS" }, parametros: P,
+  });
+
+  it("reconhece D+0: flag explícita ou conta destino do sweep; demais não", () => {
+    const contas = [contaLiq, apD0, apPrazo, { ...apPrazo, id: "c4", liquidezDiaria: true }];
+    expect(ehLiquidezDiaria(apD0, contas)).toBe(true);
+    expect(ehLiquidezDiaria(apPrazo, contas)).toBe(false);
+    expect(ehLiquidezDiaria(contas[3], contas)).toBe(true);
+    expect(ehLiquidezDiaria(contaLiq, contas)).toBe(false);
+    const pos = calcularPosicaoConsolidada(contas, [], "2026-06-15");
+    expect(pos).toMatchObject({ disponivel: 5000, aplicacoesLiquidezDiaria: 150000, caixaComLiquidezDiaria: 155000 });
+  });
+
+  it("SEM aplicação D+0: projeção negativa, cobertura 5d, alertas de falta de caixa", () => {
+    const r2 = resumo([contaLiq]);
+    expect(r2.caixa.disponivel).toBe(5000);
+    expect(r2.caixa.projetado15dias).toBe(-35000);   // 5.000 − 40.000
+    expect(r2.caixa.projetado30dias).toBe(-35000);
+    expect(r2.cicloFinanceiro.coberturaCaixaDias).toBeCloseTo(5); // 5.000 ÷ 1.000/dia
+    const tipos = r2.alertas.map((a) => a.tipo);
+    expect(tipos).toEqual(expect.arrayContaining(["liquidez", "cobertura_caixa_baixa"]));
+  });
+
+  it("COM aplicação D+0: projeção e cobertura somam a aplicação; disponível e liquidez seca não", () => {
+    const r = resumo([contaLiq, apD0, apPrazo]);
+    expect(r.caixa.disponivel).toBe(5000);                 // card sem aplicações
+    expect(r.caixa.aplicacoesLiquidezDiaria).toBe(100000); // só c2 (destino do sweep)
+    expect(r.caixa.projetado15dias).toBe(65000);          // 105.000 − 40.000
+    expect(r.caixa.projetado90dias).toBe(65000);
+    expect(r.cicloFinanceiro.coberturaCaixaDias).toBeCloseTo(105); // 105.000 ÷ 1.000
+    const tipos = r.alertas.map((a) => a.tipo);
+    ["liquidez", "caixa_abaixo_minimo", "caixa_projetado_abaixo_minimo", "cobertura_caixa_baixa"].forEach((t) => expect(tipos).not.toContain(t));
+    expect(r.cicloFinanceiro.liquidezSeca).toBeCloseTo(0.125); // 5.000 ÷ 40.000: só Disponível (inalterada)
+  });
+});

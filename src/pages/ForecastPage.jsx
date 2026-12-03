@@ -29,7 +29,7 @@ export default function ForecastPage({ data }) {
   // P12 — posicao usa dataReferencia real (não filtro) e .disponivel (líquido),
   // não .total — aplicação financeira não é caixa disponível para projetar.
   const posicao = useMemo(() => calcularPosicaoConsolidada(contasFiltradas, lancamentosFiltrados, dataReferencia), [contasFiltradas, lancamentosFiltrados, dataReferencia]);
-  const serie90 = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.disponivel, dataReferencia, diasHorizonte: 90 }), [lancamentosFiltrados, posicao.disponivel, dataReferencia]);
+  const serie90 = useMemo(() => buildFluxoCaixaDiario({ lancamentos: lancamentosFiltrados, saldoInicialConsolidado: posicao.caixaComLiquidezDiaria, dataReferencia, diasHorizonte: 90 }), [lancamentosFiltrados, posicao.caixaComLiquidezDiaria, dataReferencia]);
   const menor = useMemo(() => menorPontoDaSerie(serie90), [serie90]);
 
   // P12 — passa dataReferencia para que construirOrcadoRealizado tenha âncora

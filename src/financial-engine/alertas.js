@@ -93,7 +93,7 @@ export const JANELA_CICLO_DIAS = 90;
  * disponível, aplicações. Devolve PMR, PMP, ciclo, cobertura e liquidez.
  */
 export function calcularIndicadoresCicloFinanceiro({
-  carteiraAR, carteiraAP, recebidoJanela, pagoJanela, caixaDisponivel, aplicacoes, diasJanela = JANELA_CICLO_DIAS,
+  carteiraAR, carteiraAP, recebidoJanela, pagoJanela, caixaDisponivel, aplicacoes, caixaCobertura = caixaDisponivel, diasJanela = JANELA_CICLO_DIAS,
 }) {
   const pmrDias = calcularDSOouDPO(carteiraAR, recebidoJanela, diasJanela);
   const pmpDias = calcularDSOouDPO(carteiraAP, pagoJanela, diasJanela);
@@ -102,7 +102,9 @@ export function calcularIndicadoresCicloFinanceiro({
     pmrDias,
     pmpDias,
     cicloDias,
-    coberturaCaixaDias: calcularCoberturaCaixaDias(caixaDisponivel, pagoJanela, diasJanela),
+    // cobertura usa caixaCobertura (Disponível + aplicações D+0, regra do dono);
+    // liquidez seca/corrente seguem com o Disponível puro.
+    coberturaCaixaDias: calcularCoberturaCaixaDias(caixaCobertura, pagoJanela, diasJanela),
     liquidezCorrente: calcularLiquidezCorrente(caixaDisponivel, aplicacoes, carteiraAR, carteiraAP),
     liquidezSeca: calcularLiquidezSeca(caixaDisponivel, carteiraAR, carteiraAP),
     diasJanela,
