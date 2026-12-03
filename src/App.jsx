@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { APP_NAME, APP_DISCLAIMER } from "./config/appConfig.js";
 import { useLanguage } from "./i18n/LanguageContext.jsx";
+import { IDIOMAS } from "./i18n/translations.js";
 import { useAppData } from "./hooks/useAppData.js";
 import { GlobalFilterBar } from "./components/ui/GlobalFilterBar.jsx";
 import { fmtDataHora } from "./utils/formatUtils.js";
