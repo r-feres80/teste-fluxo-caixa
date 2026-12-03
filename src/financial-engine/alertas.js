@@ -47,14 +47,14 @@ export function calcularAlertasExecutivos({
     alertas.push({ tipo: "concentracao_fornecedor", severidade: "Média", pct: concentracaoFornecedores[0].pct, id: concentracaoFornecedores[0].id });
   }
 
-  // P27 — Conciliação pendente: lançamentos com situacao "Previsto" cujo
+  // P27 — Conciliação pendente: lançamentos "Previsto" ou "Em aberto" cujo
   // vencimento já passou (< dataReferencia) e sem dataPagamento baixado.
   // Indica título não conciliado — dado pode estar desatualizado e distorce
   // o fluxo de caixa projetado. Severidade Média (não bloqueia liquidez, mas
   // exige ação do operador financeiro para manter a base íntegra).
   if (lancamentosPrevistos && dataReferencia) {
     const pendentes = lancamentosPrevistos.filter(
-      (l) => l.situacao === "Previsto" && !l.dataPagamento && l.dataVencimento < dataReferencia
+      (l) => (l.situacao === "Previsto" || l.situacao === "Em aberto") && !l.dataPagamento && l.dataVencimento < dataReferencia
     );
     if (pendentes.length > 0) {
       const totalPendente = pendentes.reduce((s, l) => s + l.valor, 0);

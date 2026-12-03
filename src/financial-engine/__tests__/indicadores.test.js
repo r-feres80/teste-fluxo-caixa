@@ -21,16 +21,16 @@ describe("P27 — alerta de conciliação pendente", () => {
     lanc({ tipo: "Entrada", situacao: "Previsto", dataVencimento: "2026-06-10", valor: 100 }), // vencido → conta
     lanc({ tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-14", valor: 50 }),    // vencido → conta
     lanc({ tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-15", valor: 999 }),   // vence hoje → não conta
-    lanc({ tipo: "Entrada", situacao: "Em aberto", dataVencimento: "2026-06-01", valor: 999 }), // não é Previsto
+    lanc({ tipo: "Entrada", situacao: "Em aberto", dataVencimento: "2026-06-01", valor: 7 }), // Em aberto vencido → conta (regra do dono 03/12)
     lanc({ tipo: "Entrada", situacao: "Previsto", dataVencimento: "2026-06-01", dataPagamento: "2026-06-02", valor: 999 }), // baixado
   ];
   it("dispara com qtd/valor/entradas/saídas corretos", () => {
     const a = calcularAlertasExecutivos({ ...alertasBase, lancamentosPrevistos: prev, dataReferencia: "2026-06-15" })
       .find((x) => x.tipo === "conciliacao_pendente");
-    expect(a).toMatchObject({ severidade: "Média", qtd: 2, valor: 150, entradas: 1, saidas: 1 });
+    expect(a).toMatchObject({ severidade: "Média", qtd: 3, valor: 157, entradas: 2, saidas: 1 });
   });
   it("não dispara sem pendência", () => {
-    const a = calcularAlertasExecutivos({ ...alertasBase, lancamentosPrevistos: prev.slice(2), dataReferencia: "2026-06-15" });
+    const a = calcularAlertasExecutivos({ ...alertasBase, lancamentosPrevistos: [prev[2], prev[4]], dataReferencia: "2026-06-15" });
     expect(a.find((x) => x.tipo === "conciliacao_pendente")).toBeUndefined();
   });
 });
