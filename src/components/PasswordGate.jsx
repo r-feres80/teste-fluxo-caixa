@@ -104,23 +104,19 @@ export default function PasswordGate({ children }) {
           )}
         </div>
 
-        {/* Mascote — filtro azul P-COR-3:
-            1. Dessatura 100% (grayscale completo)
-            2. Injeta azul #1D4ED8 via feBlend multiply → preserva branco/cinza,
-               escurece tons médios/escuros para azul profundo
-            3. Clip pelo alpha original (feComposite operator=in)
-            4. Boost final de saturação/brilho para vivacidade */}
+        {/* Mascote — filtro reforçado: dessatura primeiro, injeta matiz azul,
+            depois restaura luminosidade do original para preservar branco/cinza
+            e eliminar roxo/violeta residual. */}
         <svg style={{ display: "none" }} aria-hidden="true">
           <defs>
-            <filter id="cfobot-blue" colorInterpolationFilters="sRGB" x="0%" y="0%" width="100%" height="100%">
-              {/* 1. Grayscale completo */}
-              <feColorMatrix type="saturate" values="0" result="gray" />
-              {/* 2. Flood azul profundo */}
+            <filter id="cfobot-blue-lines" colorInterpolationFilters="sRGB">
+              {/* 1. Suprime saturação de qualquer tom não-azul */}
+              <feColorMatrix type="saturate" values="0.3" result="dessaturado" />
+              {/* 2. Injeta matiz azul nas áreas coloridas restantes */}
               <feFlood floodColor="#1D4ED8" floodOpacity="1" result="blue" />
-              {/* 3. Multiply: branco→azul médio, preto→preto, cinza→azul escuro */}
-              <feBlend in="blue" in2="gray" mode="multiply" result="blued" />
-              {/* 4. Preserva alpha do original */}
-              <feComposite in="blued" in2="SourceGraphic" operator="in" />
+              <feBlend in="blue" in2="dessaturado" mode="hue" result="hued" />
+              {/* 3. Restaura luminosidade do original para não escurecer o branco */}
+              <feBlend in="hued" in2="SourceGraphic" mode="luminosity" />
             </filter>
           </defs>
         </svg>
@@ -128,7 +124,7 @@ export default function PasswordGate({ children }) {
           src="/cfobot.png"
           alt="CFO Bot"
           className="flex-1 min-h-0 w-auto max-w-full object-contain"
-          style={{ maxHeight: 420, filter: "url(#cfobot-blue) saturate(1.6) brightness(1.05)" }}
+          style={{ maxHeight: 420, filter: "url(#cfobot-blue-lines) saturate(1.4)" }}
         />
 
         <p className="text-xs text-center opacity-50 shrink-0" style={{ color: "#64748b" }}>
