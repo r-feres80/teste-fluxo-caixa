@@ -276,3 +276,22 @@ describe("contaAplicacaoSweep — ordenação natural de id", () => {
     expect(contaAplicacaoSweep([ap("zz-aplic"), ap("APL-1")], "e1").id).toBe("APL-1");
   });
 });
+
+import { baixarAPVencidoDemo } from "../../data/demoData.js";
+describe("Demo: AP vencido baixado no vencimento (regra AP em dia)", () => {
+  const base = { transferencia: false, dataPagamento: null, observacao: "" };
+  const l = [
+    { ...base, id: 1, tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-10", valor: 100 },
+    { ...base, id: 2, tipo: "Saída", situacao: "Em aberto", dataVencimento: "2026-06-14", valor: 50 },
+    { ...base, id: 3, tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-15", valor: 9 },   // vence hoje
+    { ...base, id: 4, tipo: "Entrada", situacao: "Previsto", dataVencimento: "2026-06-01", valor: 9 }, // AR intacto
+    { ...base, id: 5, tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-01", valor: 9, documento: "IMP-202608-X" },
+    { ...base, id: 6, tipo: "Saída", situacao: "Previsto", dataVencimento: "2026-06-01", valor: 9, observacao: "Gerado — gap" },
+  ];
+  const r = baixarAPVencidoDemo(l, "2026-06-15");
+  it("baixa só Saída Previsto/Em aberto vencida, pago na data do vencimento", () => {
+    expect(r[0]).toMatchObject({ situacao: "Realizado", dataPagamento: "2026-06-10" });
+    expect(r[1]).toMatchObject({ situacao: "Realizado", dataPagamento: "2026-06-14" });
+    [2, 3, 4, 5].forEach((i) => expect(r[i]).toBe(l[i]));
+  });
+});

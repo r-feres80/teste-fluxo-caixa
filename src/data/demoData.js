@@ -7,6 +7,7 @@
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
 export const DEMO_DATA_VERSION = "2026-11-25-v5"; // Step 2: P&D plano de contas + lançamentos + orçamento (CPC 04)
 
+import { todayISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
 import clientesImportados from "./clientesImportados.json" with { type: "json" };
 import fornecedoresImportados from "./fornecedoresImportados.json" with { type: "json" };
@@ -275,7 +276,27 @@ export const demoCentrosCusto = [
 // dentro da faixa, ficou exatamente igual) nem em AP/AR/saldoInicial. Caixa
 // Disponível e Liquidez voltam a ter faixa-alvo, agora DERIVADA da
 // Liquidez-alvo × AP em aberto. Ver scripts/verificar-massa-sintetica.mjs.
-export const demoLancamentos = lancamentosImportadosRaw;
+// Regra do dono (AP em dia): a empresa demo paga em dia, então o card "AP
+// vencido" deve ficar em R$ 0 — só mostra atraso pontual real. Causa raiz do
+// R$ 73.288 vencido: as datas da massa são FIXAS e envelhecem; títulos de Saída
+// Previsto/Em aberto passavam do vencimento a cada dia. Correção relativa à
+// data de carga (vale nos próximos dias, sem regerar o JSON): título de Saída
+// não pago com vencimento < hoje é baixado como Realizado, pago NO vencimento.
+// NÃO mexe em: Entradas (inadimplência AR é intencional), transferências,
+// cenário de aperto de tesouraria (IMP-/FOLHA-202608-) e lançamentos
+// "Gerado —" (rastro de preenchimento de gap — regra do CLAUDE.md).
+const DOCS_APERTO = /^(IMP|FOLHA)-202608-/;
+export function baixarAPVencidoDemo(lancamentos, hoje) {
+  return lancamentos.map((l) => {
+    if (l.tipo !== "Saída" || l.transferencia) return l;
+    if (l.situacao !== "Previsto" && l.situacao !== "Em aberto") return l;
+    if (l.dataPagamento || !(l.dataVencimento < hoje)) return l;
+    if (DOCS_APERTO.test(l.documento || "")) return l;
+    if ((l.observacao || "").startsWith("Gerado —")) return l;
+    return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
+  });
+}
+export const demoLancamentos = baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO());
 export const demoContasBancarias = demoContasBancariasBase;
 
 // Comando consolidado, Bloco 2 (decisão do usuário): removida a geração
