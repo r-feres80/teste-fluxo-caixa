@@ -12,3 +12,6 @@ npm-debug.log*
 *.swp
 *.swo
 dist-teste.zip
+
+# Evidências de QA (screenshots, tabelas de indicadores) — não versionar
+qa-evidence/
