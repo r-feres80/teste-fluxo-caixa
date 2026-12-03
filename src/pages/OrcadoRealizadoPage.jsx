@@ -24,7 +24,7 @@ export default function OrcadoRealizadoPage({ data }) {
           <Field label="Centro de Custo" className="w-56">
             <select value={centroCustoSel} onChange={(e) => setCentroCustoSel(e.target.value)} className={selectCls}>
               <option value="TODAS">Todos</option>
-              {entidades.centrosCusto.filter((c) => filtros.empresaId === "TODAS" || c.empresaId === filtros.empresaId).map((c) => <option key={c.id} value={c.id}>{c.codigo} - {c.nome}</option>)}
+              {entidades.centrosCusto.filter((c) => c.empresaId === filtros.empresaId).map((c) => <option key={c.id} value={c.id}>{c.codigo} - {c.nome}</option>)}
             </select>
           </Field>
         }>
