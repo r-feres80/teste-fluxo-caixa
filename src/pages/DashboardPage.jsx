@@ -356,14 +356,10 @@ export default function DashboardPage({ data }) {
         <KpiCard label={`Faturamento ${MESES[mesRefIdx]}/${anoRefComp}`} value={fmtBRL(fatMesFiltro)} tone={fatMesFiltro > 0 ? "positive" : "neutral"} sub={mesEmAndamento ? "Recebimentos realizados no mês (em andamento)" : "Recebimentos realizados no mês selecionado"} basis="caixa" />
       </div>
 
-      {/* P4 — Faturamento dia/mês/YTD + Projeções +15/+60/+90d */}
-      <div className="grid grid-cols-7 gap-3">
-        <KpiCard label="Faturado Hoje" value={fmtBRL(resumo.faturamento.hoje)} tone={resumo.faturamento.hoje > 0 ? "positive" : "neutral"} basis="caixa"
-          tooltip="Entradas realizadas (caixa) com dataPagamento = hoje — regime de Caixa, não Competência." />
-        <KpiCard label="Faturado no Mês" value={fmtBRL(resumo.faturamento.mes)} tone="positive" basis="caixa"
-          tooltip="Entradas realizadas (caixa) desde o 1º dia do mês até hoje." />
-        <KpiCard label="Receita Bruta YTD" value={fmtBRL(resumo.faturamento.ytd)} tone="positive" basis="competencia"
-          tooltip="Receita Bruta Year-to-Date — regime de Competência (mesmo valor do card Receita Bruta Ano acima, reapresentado por contexto)." />
+      {/* P4 — Projeções +15/+60/+90d. Faturado hoje/mês/YTD do commit original
+          NÃO entram: produção já tem "Faturamento Hoje", "Faturamento Mês/Ano" e
+          "Receita Bruta no Ano" logo acima (cards duplicados). */}
+      <div className="grid grid-cols-4 gap-3">
         <KpiCard label="Caixa +15d" value={fmtBRL(resumo.caixa.projetado15dias)} tone={resumo.caixa.projetado15dias >= 0 ? "positive" : "negative"} basis="caixa"
           tooltip="Projeção: Caixa Disponível hoje + títulos Previsto/Vencido com vencimento nos próximos 15 dias." />
         <KpiCard label="Caixa +60d" value={fmtBRL(resumo.caixa.projetado60dias)} tone={resumo.caixa.projetado60dias >= 0 ? "positive" : "negative"} basis="caixa"
