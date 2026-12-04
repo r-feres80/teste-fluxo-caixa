@@ -129,8 +129,8 @@ export function calcularEvolucaoInadimplencia(lancamentos, dataReferencia, quant
 
 /**
  * Evolução mensal no MESMO critério do card/gauge de Inadimplência: vencido
- * em aberto ÷ carteira AR em aberto, foto no fim de cada mês (mês corrente =
- * Data de Referência, idêntico a calcularCarteiraEAging). Foto histórica:
+ * em aberto ÷ carteira AR FATURADA em aberto (emissão <= data da foto), foto
+ * no fim de cada mês (mês corrente = Data de Referência). Foto histórica:
  * título emitido até a data e ainda não baixado nela (sem baixa ou baixa
  * posterior); vencido = vencimento anterior à data. Cancelados ficam fora.
  */
@@ -146,7 +146,7 @@ export function calcularEvolucaoInadimplenciaCarteira(lancamentos, dataReferenci
   return pontos.map(({ ref, ano, mes, atual }) => {
     let carteira = 0, vencido = 0;
     if (atual) {
-      const r = calcularCarteiraEAging(lancamentos, ref);
+      const r = calcularCarteiraEAging(lancamentos.filter((l) => !((l.dataEmissao || "") > ref)), ref);
       carteira = r.totalCarteira; vencido = r.totalVencido;
     } else {
       lancamentos.forEach((l) => {
@@ -316,8 +316,8 @@ export function calcularPrevistoRealizadoDiario(lancamentos, dataFim, quantidade
  * Em dia (a vencer, dias de atraso <= 0) · Atraso 1–90 dias · Inadimplência
  * +90 dias. Base = mesma carteira de calcularCarteiraEAging (Previsto/Em
  * aberto/Vencido), dias = Data de Referência − Vencimento. % sobre a carteira
- * total em aberto; status da meta compara o % +90 com metaPct (<= meta =
- * dentro da meta).
+ * total em aberto; dentroDaMeta compara o % +90 com metaPct. A tela de
+ * Inadimplência usa a meta sobre o VENCIDO TOTAL (decisão 04/12/2026).
  */
 export function calcularAging3Faixas(abertos, dataReferencia, metaPct = 4) {
   let emDia = 0, atraso1a90 = 0, inad90 = 0;

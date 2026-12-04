@@ -8,7 +8,7 @@ import { calcularCarteiraEAging, calcularAging3Faixas, calcularEvolucaoInadimple
 import { addDaysISO, getDataAtualSistema, diffDaysISO } from "../../utils/dateUtils.js";
 
 const faixas = (hoje) => {
-  const L = calibrarAgingARDemo(baixarAPVencidoDemo(raw, hoje), hoje).filter((l) => l.tipo === "Entrada" && !l.transferencia);
+  const L = calibrarAgingARDemo(baixarAPVencidoDemo(raw, hoje), hoje).filter((l) => l.tipo === "Entrada" && !l.transferencia && !((l.dataEmissao || "") > hoje)); // base da tela: faturado até a data-base
   const { abertos } = calcularCarteiraEAging(L, hoje);
   return { r: calcularAging3Faixas(abertos, hoje, 4), L };
 };
