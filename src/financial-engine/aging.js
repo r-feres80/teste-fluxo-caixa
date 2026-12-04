@@ -1,4 +1,4 @@
-import { diffDaysISO, parseISO, addDaysISO, isDiaUtil, proximoDiaUtil } from "../utils/dateUtils.js";
+import { diffDaysISO, parseISO, addDaysISO, isDiaUtil, proximoDiaUtil, toISO } from "../utils/dateUtils.js";
 import { situacaoEfetiva } from "./lancamentos.js";
 
 /** Régua de aging estendida (9 faixas de vencido, + "a vencer"). Substitui a
@@ -191,6 +191,47 @@ export function calcularDespesasInternas(abertos) {
 export function calcularDSOouDPO(saldoEmAberto, valorPeriodo, diasPeriodo) {
   if (!valorPeriodo) return null;
   return (saldoEmAberto / valorPeriodo) * diasPeriodo;
+}
+
+/** Carteira AR em aberto numa data passada (foto de fim de mês): emitido até
+ * a data e não baixado até ela. Mesma regra dos meses fechados de
+ * calcularEvolucaoInadimplenciaCarteira. */
+function carteiraEmAbertoNaData(lancamentos, ref) {
+  return lancamentos.reduce((s, l) => {
+    if (l.situacao === "Cancelado" || !l.dataVencimento) return s;
+    if ((l.dataEmissao || l.dataVencimento) > ref) return s;
+    if (l.dataPagamento && l.dataPagamento <= ref) return s;
+    if (l.situacao === "Realizado" && !l.dataPagamento) return s;
+    return s + l.valor;
+  }, 0);
+}
+
+/** DSO de gestão (mensal): carteira AR no fim do mês ÷ faturamento do mês
+ * (Receita Operacional pc1.01, por data de emissão) × dias do mês.
+ * Se o mês corrente tem menos de `minDiasUteis` dias úteis decorridos até a
+ * data-base, usa o último mês fechado (decisão de curadoria, 04/12/2026) —
+ * nunca janela rolling de 90 dias. Mês corrente com base suficiente: carteira
+ * na data-base ÷ faturamento do mês até a data-base × dias decorridos. */
+export function calcularDSOMensal(lancamentos, dataReferencia, minDiasUteis = 15) {
+  const hoje = parseISO(dataReferencia);
+  const inicioMesAtual = toISO(new Date(hoje.getFullYear(), hoje.getMonth(), 1));
+  let diasUteisDecorridos = 0;
+  for (let d = inicioMesAtual; d <= dataReferencia; d = addDaysISO(d, 1)) if (isDiaUtil(d)) diasUteisDecorridos++;
+  const usouMesFechado = diasUteisDecorridos < minDiasUteis;
+  const fim = usouMesFechado ? new Date(hoje.getFullYear(), hoje.getMonth(), 0) : hoje;
+  const inicio = toISO(new Date(fim.getFullYear(), fim.getMonth(), 1));
+  const ref = usouMesFechado ? toISO(fim) : dataReferencia;
+  const dias = usouMesFechado ? fim.getDate() : hoje.getDate();
+  const faturamento = lancamentos.filter((l) => l.tipo === "Entrada" && !l.transferencia && l.situacao !== "Cancelado"
+    && (l.contaGerencialId || "").startsWith("pc1.01") && (l.dataEmissao || "") >= inicio && (l.dataEmissao || "") <= ref)
+    .reduce((s, l) => s + l.valor, 0);
+  const carteira = carteiraEmAbertoNaData(lancamentos.filter((l) => l.tipo === "Entrada" && !l.transferencia
+    && (l.contaGerencialId || "").startsWith("pc1.01")), ref);
+  return {
+    dso: calcularDSOouDPO(carteira, faturamento, dias),
+    carteira, faturamento, dias, ref, inicio, usouMesFechado, diasUteisDecorridos,
+    rotuloMes: `${["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][fim.getMonth()]}/${String(fim.getFullYear()).slice(2)}`,
+  };
 }
 
 /** Títulos com vencimento entre hoje e "dias" dias à frente — usa diffDaysISO
