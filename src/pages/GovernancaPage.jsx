@@ -94,7 +94,7 @@ export default function GovernancaPage({ data }) {
           <Field label="Limite de concentração (%)"><input type="number" value={parametros.limiteConcentracaoPct} onChange={(e) => updateParametros({ limiteConcentracaoPct: Number(e.target.value) || 0 })} className={inputCls} /></Field>
           <Field label="Meta Liquidez Seca (x)"><input type="number" step="0.1" value={parametros.metaLiquidezSeca} onChange={(e) => updateParametros({ metaLiquidezSeca: Number(e.target.value) || 0 })} className={inputCls} /></Field>
           <Field label="Meta Liquidez Corrente (x)"><input type="number" step="0.1" value={parametros.metaLiquidezCorrente} onChange={(e) => updateParametros({ metaLiquidezCorrente: Number(e.target.value) || 0 })} className={inputCls} /></Field>
-          <Field label="Meta Inadimplência +90 dias (%)"><input type="number" step="0.5" value={parametros.metaInadimplencia90Pct ?? 4} onChange={(e) => updateParametros({ metaInadimplencia90Pct: Number(e.target.value) || 0 })} className={inputCls} /></Field>
+          <Field label="Meta Inadimplência — vencido total (%)"><input type="number" step="0.5" value={parametros.metaInadimplencia90Pct ?? 4} onChange={(e) => updateParametros({ metaInadimplencia90Pct: Number(e.target.value) || 0 })} className={inputCls} /></Field>
         </div>
       </Panel>
 

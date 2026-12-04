@@ -5,7 +5,7 @@
 // Versão do bundle de dados demo. Incrementar sempre que lancamentosImportados.json
 // ou qualquer dado demo for atualizado. useAppData verifica na carga: se o valor
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
-export const DEMO_DATA_VERSION = "2026-12-04-v6"; // Recalibração aging AR (em dia ~96% / 1-90 ~2,5% / +90 ~1,5%)
+export const DEMO_DATA_VERSION = "2026-12-04-v7"; // Recalibração aging AR (vencido ~8,5%, até 45 dias)
 
 import { todayISO, addDaysISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
@@ -296,19 +296,19 @@ export function baixarAPVencidoDemo(lancamentos, hoje) {
     return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
   });
 }
-// Recalibração do aging AR (04/12/2026). Mesma causa raiz do AP: datas FIXAS
-// envelhecem, e títulos de Entrada a vencer viravam "atraso 1-90" a cada dia
-// (chegou a 15,5% da carteira, com 0% em +90). Correção relativa à data de
-// carga, só em dataVencimento de Entrada em aberto — não mexe em valor,
+// Recalibração do aging AR (04/12/2026, decisão do Rodrigo). Mesma causa raiz
+// do AP: datas FIXAS envelhecem, e títulos de Entrada a vencer viravam
+// "atraso" a cada dia (chegou a 15,5% da carteira). Correção relativa à data
+// de carga, só em dataVencimento de Entrada em aberto — não mexe em valor,
 // competência, emissão, dataPagamento (Composição do Recebimento intacta),
 // Realizados, transferências nem lançamentos "Gerado —". Seleção estável por
-// hash do id. Por empresa (sobre a carteira AR aberta):
-// - Inadimplência +90: títulos com emissão antiga o bastante, até 1-2% da carteira;
-// - Atraso 1-90: mantém vencidos originais até ~2,5% da carteira;
+// hash do id. Perfil por empresa (sobre a carteira AR aberta):
+// - Vencido total ~8,5% (acima da meta de 4% de propósito), em poucos
+//   títulos, todos com 1-45 dias de atraso; nada em 46-90 nem +90;
 // - Demais vencidos: rolados para hoje+1..14 (seguem na carteira a vencer;
-//   saldo projetado em 30 dias não muda, só o dia em que entram).
-//   Janela curta (14d) pra não empurrar títulos pra outro ano/forecast.
-const AGING_AR_DEMO = { pctInadMin: 0.01, pctInadMax: 0.02, pctAtraso: 0.025 };
+//   saldo projetado em 30 dias não muda, só o dia em que entram). Janela
+//   curta (14d) pra não empurrar títulos pra outro ano/forecast.
+const AGING_AR_DEMO = { pctVencido: 0.085, diasMaxAtraso: 45 };
 function hashId(id) {
   let h = 2166136261;
   for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
@@ -321,22 +321,25 @@ export function calibrarAgingARDemo(lancamentos, hoje) {
   const novoVenc = new Map();
   const empresas = [...new Set(lancamentos.filter(ehARAberto).map((l) => l.empresaId))];
   empresas.forEach((empresaId) => {
-    const abertos = lancamentos.filter((l) => ehARAberto(l) && l.empresaId === empresaId)
-      .sort((a, b) => hashId(a.id) - hashId(b.id) || String(a.id).localeCompare(String(b.id)));
+    const abertos = lancamentos.filter((l) => ehARAberto(l) && l.empresaId === empresaId);
     const total = abertos.reduce((s, l) => s + l.valor, 0);
-    let somaInad = 0;
-    const limite90 = addDaysISO(hoje, -96);
-    for (const l of abertos) {
-      if (somaInad >= total * AGING_AR_DEMO.pctInadMin) break;
-      if (!(l.dataEmissao <= limite90) || somaInad + l.valor > total * AGING_AR_DEMO.pctInadMax) continue;
-      novoVenc.set(l.id, addDaysISO(hoje, -(91 + (hashId(l.id) % 5))));
-      somaInad += l.valor;
+    const alvo = total * AGING_AR_DEMO.pctVencido;
+    // Prioriza títulos que já estão vencidos na massa original; depois os demais.
+    const ordem = [...abertos].sort((a, b) => (Number(b.dataVencimento < hoje) - Number(a.dataVencimento < hoje))
+      || (hashId(a.id) - hashId(b.id)) || String(a.id).localeCompare(String(b.id)));
+    let soma = 0;
+    const escolhidos = new Set();
+    for (const l of ordem) {
+      if (soma >= alvo * 0.99) break;
+      if (soma + l.valor > alvo * 1.01) continue;
+      const venc = addDaysISO(hoje, -(1 + (hashId(l.id) % AGING_AR_DEMO.diasMaxAtraso)));
+      if (!(venc > l.dataEmissao)) continue;
+      novoVenc.set(l.id, venc);
+      escolhidos.add(l.id);
+      soma += l.valor;
     }
-    let somaAtraso = 0;
     abertos.forEach((l) => {
-      if (novoVenc.has(l.id) || !(l.dataVencimento < hoje)) return;
-      const manter = l.dataVencimento >= addDaysISO(hoje, -90) && somaAtraso + l.valor <= total * AGING_AR_DEMO.pctAtraso;
-      if (manter) { somaAtraso += l.valor; return; }
+      if (escolhidos.has(l.id) || !(l.dataVencimento < hoje)) return;
       novoVenc.set(l.id, addDaysISO(hoje, 1 + (hashId(l.id) % 14)));
     });
   });

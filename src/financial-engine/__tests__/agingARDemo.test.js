@@ -1,11 +1,11 @@
-// Recalibração da massa demo de AR (calibrarAgingARDemo): garante a meta de
-// portfólio saudável na data de hoje e nos próximos 60 dias (datas fixas da
+// Recalibração da massa demo de AR (calibrarAgingARDemo): garante o perfil
+// decidido (vencido ~8,5%, até 45 dias) na data de hoje e nos próximos 60 dias (datas fixas da
 // massa envelhecem; a calibração é relativa à data de carga).
 import { describe, it, expect } from "vitest";
 import raw from "../../data/lancamentosImportados.json" with { type: "json" };
 import { baixarAPVencidoDemo, calibrarAgingARDemo } from "../../data/demoData.js";
 import { calcularCarteiraEAging, calcularAging3Faixas } from "../aging.js";
-import { addDaysISO, getDataAtualSistema } from "../../utils/dateUtils.js";
+import { addDaysISO, getDataAtualSistema, diffDaysISO } from "../../utils/dateUtils.js";
 
 const faixas = (hoje) => {
   const L = calibrarAgingARDemo(baixarAPVencidoDemo(raw, hoje), hoje).filter((l) => l.tipo === "Entrada" && !l.transferencia);
@@ -15,15 +15,16 @@ const faixas = (hoje) => {
 
 describe("massa demo AR — aging saudável", () => {
   [0, 1, 7, 15, 30, 60].forEach((n) => {
-    it(`hoje+${n}: em dia 95-97%, atraso 1-90 2-3%, +90 1-2%, dentro da meta`, () => {
-      const { r } = faixas(addDaysISO(getDataAtualSistema(), n));
-      expect(r.emDiaPct).toBeGreaterThanOrEqual(95);
-      expect(r.emDiaPct).toBeLessThanOrEqual(97);
-      expect(r.atraso1a90Pct).toBeGreaterThanOrEqual(2);
-      expect(r.atraso1a90Pct).toBeLessThanOrEqual(3);
-      expect(r.inad90Pct).toBeGreaterThanOrEqual(1);
-      expect(r.inad90Pct).toBeLessThanOrEqual(2);
-      expect(r.dentroDaMeta).toBe(true);
+    it(`hoje+${n}: vencido 8-9%, todo com até 45 dias, nada em +90, poucos títulos`, () => {
+      const hoje = addDaysISO(getDataAtualSistema(), n);
+      const { r, L } = faixas(hoje);
+      expect(r.atraso1a90Pct).toBeGreaterThanOrEqual(8);
+      expect(r.atraso1a90Pct).toBeLessThanOrEqual(9);
+      expect(r.inad90).toBe(0);
+      const { abertos } = calcularCarteiraEAging(L, hoje);
+      const vencidos = abertos.filter((l) => diffDaysISO(l.dataVencimento, hoje) > 0);
+      vencidos.forEach((l) => expect(diffDaysISO(l.dataVencimento, hoje)).toBeLessThanOrEqual(45));
+      expect(vencidos.length).toBeLessThanOrEqual(abertos.length * 0.12);
     });
   });
 
