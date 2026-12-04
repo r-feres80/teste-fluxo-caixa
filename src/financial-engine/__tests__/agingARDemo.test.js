@@ -4,7 +4,7 @@
 import { describe, it, expect } from "vitest";
 import raw from "../../data/lancamentosImportados.json" with { type: "json" };
 import { baixarAPVencidoDemo, calibrarAgingARDemo } from "../../data/demoData.js";
-import { calcularCarteiraEAging, calcularAging3Faixas } from "../aging.js";
+import { calcularCarteiraEAging, calcularAging3Faixas, calcularEvolucaoInadimplenciaCarteira } from "../aging.js";
 import { addDaysISO, getDataAtualSistema, diffDaysISO } from "../../utils/dateUtils.js";
 
 const faixas = (hoje) => {
@@ -44,5 +44,13 @@ describe("massa demo AR — aging saudável", () => {
       expect(l.dataVencimento >= l.dataEmissao).toBe(true);
     });
     expect(L.length).toBeGreaterThan(0);
+  });
+
+  it("Evolução Mensal: mês atual = mesmo % do card (vencido ÷ carteira)", () => {
+    const hoje = getDataAtualSistema();
+    const { r, L } = faixas(hoje);
+    const serie = calcularEvolucaoInadimplenciaCarteira(L, hoje, 6);
+    expect(serie).toHaveLength(6);
+    expect(serie[5].pct).toBeCloseTo(r.atraso1a90Pct + r.inad90Pct, 6);
   });
 });

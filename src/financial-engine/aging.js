@@ -127,6 +127,45 @@ export function calcularEvolucaoInadimplencia(lancamentos, dataReferencia, quant
   });
 }
 
+/**
+ * Evolução mensal no MESMO critério do card/gauge de Inadimplência: vencido
+ * em aberto ÷ carteira AR em aberto, foto no fim de cada mês (mês corrente =
+ * Data de Referência, idêntico a calcularCarteiraEAging). Foto histórica:
+ * título emitido até a data e ainda não baixado nela (sem baixa ou baixa
+ * posterior); vencido = vencimento anterior à data. Cancelados ficam fora.
+ */
+export function calcularEvolucaoInadimplenciaCarteira(lancamentos, dataReferencia, quantidadeMeses = 6) {
+  const hoje = parseISO(dataReferencia);
+  const pontos = [];
+  for (let i = quantidadeMeses - 1; i >= 0; i--) {
+    const fim = new Date(hoje.getFullYear(), hoje.getMonth() - i + 1, 0);
+    const ref = i === 0 ? dataReferencia
+      : `${fim.getFullYear()}-${String(fim.getMonth() + 1).padStart(2, "0")}-${String(fim.getDate()).padStart(2, "0")}`;
+    pontos.push({ ref, ano: fim.getFullYear(), mes: fim.getMonth(), atual: i === 0 });
+  }
+  return pontos.map(({ ref, ano, mes, atual }) => {
+    let carteira = 0, vencido = 0;
+    if (atual) {
+      const r = calcularCarteiraEAging(lancamentos, ref);
+      carteira = r.totalCarteira; vencido = r.totalVencido;
+    } else {
+      lancamentos.forEach((l) => {
+        if (l.situacao === "Cancelado" || !l.dataVencimento) return;
+        if ((l.dataEmissao || l.dataVencimento) > ref) return;
+        if (l.dataPagamento && l.dataPagamento <= ref) return;
+        if (l.situacao === "Realizado" && !l.dataPagamento) return;
+        carteira += l.valor;
+        if (l.dataVencimento < ref) vencido += l.valor;
+      });
+    }
+    return {
+      label: new Date(ano, mes, 1).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", ""),
+      ref, carteira, vencido,
+      pct: carteira > 0 ? (vencido / carteira) * 100 : 0,
+    };
+  });
+}
+
 /** Concentração por parceiro (cliente ou fornecedor) — top N por valor em aberto.
  * Lançamentos sem Cliente/Fornecedor vinculado (contas internas como Salários,
  * Impostos, Encargos) são excluídos: não representam risco de dependência de

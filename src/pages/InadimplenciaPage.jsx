@@ -3,7 +3,7 @@ import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, L
 import { Panel, KPI, Gauge, InfoNote, selectCls, DateInputBR } from "../components/ui/Primitives.jsx";
 import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
 import {
-  calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplencia, calcularPDD,
+  calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplenciaCarteira, calcularPDD,
   calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
 } from "../financial-engine/aging.js";
 import { diffDaysISO, getDataAtualSistema } from "../utils/dateUtils.js";
@@ -80,7 +80,8 @@ export default function InadimplenciaPage({ data }) {
   }), [vencidos, fClienteId, fFaixa, fMes, fDataDe, fDataAte, hoje]);
   const totalFiltrado = vencidosFiltrados.reduce((s, l) => s + l.valor, 0);
   const concentracaoVencidos = useMemo(() => calcularConcentracaoPorParceiro(vencidos, 5), [vencidos]);
-  const evolucaoInadimplencia = useMemo(() => calcularEvolucaoInadimplencia(lancamentosAR, hoje, 6), [lancamentosAR, hoje]);
+  // Mesmo critério do card/gauge: vencido em aberto ÷ carteira, foto no fim de cada mês.
+  const evolucaoInadimplencia = useMemo(() => calcularEvolucaoInadimplenciaCarteira(lancamentosAR, hoje, 6), [lancamentosAR, hoje]);
   // Aging de Vencidos Recebidos: mudou de Contas a Receber pra cá (Bloco 4)
   // — histórico de atraso já liquidado (Data de baixa − Vencimento), é
   // conceito de inadimplência, não de carteira em aberto.
@@ -185,7 +186,7 @@ export default function InadimplenciaPage({ data }) {
           formatValue={(v) => `${v.toFixed(1)}%`}
           sub={`Vencido ÷ Carteira AR — verde até a meta (${fmtPct1(metaInad90)}), amarelo até 10%, vermelho acima`}
         />
-        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle="Últimos 6 meses, por Data de Vencimento">
+        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle="Vencido em aberto ÷ carteira AR — foto no fim de cada mês (mês atual = hoje)">
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={evolucaoInadimplencia}>
               <CartesianGrid {...GRID} />
@@ -194,7 +195,7 @@ export default function InadimplenciaPage({ data }) {
               <Tooltip {...tooltipProps()} formatter={(v) => `${v.toFixed(1)}%`} />
               <Legend {...LEGENDA_PROPS} />
               <ReferenceLine y={metaInad90} stroke="#475569" strokeDasharray="4 4" label={{ value: `Meta ${fmtPct1(metaInad90)}`, position: "insideTopRight", fontSize: 10, fill: "#475569" }} />
-              <Line type="monotone" dataKey="pct" name="% vencido no mês (em aberto + pago com atraso)" stroke={SEMANTIC.vermelho} strokeWidth={2.25} dot={false} activeDot={{ r: 5, fill: SEMANTIC.vermelho, stroke: "#fff", strokeWidth: 2 }} />
+              <Line type="monotone" dataKey="pct" name="Vencido ÷ carteira (%)" stroke={SEMANTIC.vermelho} strokeWidth={2.25} dot={false} activeDot={{ r: 5, fill: SEMANTIC.vermelho, stroke: "#fff", strokeWidth: 2 }} />
             </LineChart>
           </ResponsiveContainer>
         </Panel>
