@@ -5,9 +5,9 @@
 // Versão do bundle de dados demo. Incrementar sempre que lancamentosImportados.json
 // ou qualquer dado demo for atualizado. useAppData verifica na carga: se o valor
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
-export const DEMO_DATA_VERSION = "2026-11-25-v5"; // Step 2: P&D plano de contas + lançamentos + orçamento (CPC 04)
+export const DEMO_DATA_VERSION = "2026-12-04-v6"; // Recalibração aging AR (em dia ~96% / 1-90 ~2,5% / +90 ~1,5%)
 
-import { todayISO } from "../utils/dateUtils.js";
+import { todayISO, addDaysISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
 import clientesImportados from "./clientesImportados.json" with { type: "json" };
 import fornecedoresImportados from "./fornecedoresImportados.json" with { type: "json" };
@@ -296,7 +296,53 @@ export function baixarAPVencidoDemo(lancamentos, hoje) {
     return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
   });
 }
-export const demoLancamentos = baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO());
+// Recalibração do aging AR (04/12/2026). Mesma causa raiz do AP: datas FIXAS
+// envelhecem, e títulos de Entrada a vencer viravam "atraso 1-90" a cada dia
+// (chegou a 15,5% da carteira, com 0% em +90). Correção relativa à data de
+// carga, só em dataVencimento de Entrada em aberto — não mexe em valor,
+// competência, emissão, dataPagamento (Composição do Recebimento intacta),
+// Realizados, transferências nem lançamentos "Gerado —". Seleção estável por
+// hash do id. Por empresa (sobre a carteira AR aberta):
+// - Inadimplência +90: títulos com emissão antiga o bastante, até 1-2% da carteira;
+// - Atraso 1-90: mantém vencidos originais até ~2,5% da carteira;
+// - Demais vencidos: rolados para hoje+1..14 (seguem na carteira a vencer;
+//   saldo projetado em 30 dias não muda, só o dia em que entram).
+//   Janela curta (14d) pra não empurrar títulos pra outro ano/forecast.
+const AGING_AR_DEMO = { pctInadMin: 0.01, pctInadMax: 0.02, pctAtraso: 0.025 };
+function hashId(id) {
+  let h = 2166136261;
+  for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+export function calibrarAgingARDemo(lancamentos, hoje) {
+  const ehARAberto = (l) => l.tipo === "Entrada" && !l.transferencia && !l.dataPagamento
+    && (l.situacao === "Previsto" || l.situacao === "Em aberto")
+    && !(l.observacao || "").includes("Gerado —");
+  const novoVenc = new Map();
+  const empresas = [...new Set(lancamentos.filter(ehARAberto).map((l) => l.empresaId))];
+  empresas.forEach((empresaId) => {
+    const abertos = lancamentos.filter((l) => ehARAberto(l) && l.empresaId === empresaId)
+      .sort((a, b) => hashId(a.id) - hashId(b.id) || String(a.id).localeCompare(String(b.id)));
+    const total = abertos.reduce((s, l) => s + l.valor, 0);
+    let somaInad = 0;
+    const limite90 = addDaysISO(hoje, -96);
+    for (const l of abertos) {
+      if (somaInad >= total * AGING_AR_DEMO.pctInadMin) break;
+      if (!(l.dataEmissao <= limite90) || somaInad + l.valor > total * AGING_AR_DEMO.pctInadMax) continue;
+      novoVenc.set(l.id, addDaysISO(hoje, -(91 + (hashId(l.id) % 5))));
+      somaInad += l.valor;
+    }
+    let somaAtraso = 0;
+    abertos.forEach((l) => {
+      if (novoVenc.has(l.id) || !(l.dataVencimento < hoje)) return;
+      const manter = l.dataVencimento >= addDaysISO(hoje, -90) && somaAtraso + l.valor <= total * AGING_AR_DEMO.pctAtraso;
+      if (manter) { somaAtraso += l.valor; return; }
+      novoVenc.set(l.id, addDaysISO(hoje, 1 + (hashId(l.id) % 14)));
+    });
+  });
+  return lancamentos.map((l) => (novoVenc.has(l.id) ? { ...l, dataVencimento: novoVenc.get(l.id), agingRecalibradoDemo: true } : l));
+}
+export const demoLancamentos = calibrarAgingARDemo(baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO()), todayISO());
 export const demoContasBancarias = demoContasBancariasBase;
 
 // Comando consolidado, Bloco 2 (decisão do usuário): removida a geração
