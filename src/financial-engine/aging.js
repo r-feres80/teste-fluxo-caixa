@@ -271,3 +271,29 @@ export function calcularPrevistoRealizadoDiario(lancamentos, dataFim, quantidade
     return { data: dia, previsto, realizado, aderenciaPct: previsto > 0 ? (realizado / previsto) * 100 : null };
   });
 }
+
+/**
+ * Aging resumido da carteira AR em aberto em 3 faixas (leitura executiva):
+ * Em dia (a vencer, dias de atraso <= 0) · Atraso 1–90 dias · Inadimplência
+ * +90 dias. Base = mesma carteira de calcularCarteiraEAging (Previsto/Em
+ * aberto/Vencido), dias = Data de Referência − Vencimento. % sobre a carteira
+ * total em aberto; status da meta compara o % +90 com metaPct (<= meta =
+ * dentro da meta).
+ */
+export function calcularAging3Faixas(abertos, dataReferencia, metaPct = 4) {
+  let emDia = 0, atraso1a90 = 0, inad90 = 0;
+  abertos.forEach((l) => {
+    const dias = diffDaysISO(l.dataVencimento, dataReferencia);
+    if (dias <= 0) emDia += l.valor;
+    else if (dias <= 90) atraso1a90 += l.valor;
+    else inad90 += l.valor;
+  });
+  const total = emDia + atraso1a90 + inad90;
+  const pct = (v) => (total > 0 ? (v / total) * 100 : 0);
+  const inad90Pct = pct(inad90);
+  return {
+    emDia, atraso1a90, inad90, total,
+    emDiaPct: pct(emDia), atraso1a90Pct: pct(atraso1a90), inad90Pct,
+    metaPct, dentroDaMeta: inad90Pct <= metaPct,
+  };
+}

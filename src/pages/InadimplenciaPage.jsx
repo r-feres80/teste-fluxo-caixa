@@ -4,7 +4,7 @@ import { Panel, KPI, Gauge, InfoNote, selectCls, DateInputBR } from "../componen
 import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
 import {
   calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplencia, calcularPDD,
-  FAIXAS_AGING, calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos,
+  FAIXAS_AGING, calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
 } from "../financial-engine/aging.js";
 import { diffDaysISO, getDataAtualSistema } from "../utils/dateUtils.js";
 import { PDD_FAIXAS_PADRAO, MESES } from "../config/appConfig.js";
@@ -15,6 +15,8 @@ import {
 
 // Inadimplência é módulo de FATO (mesma base de Contas a Receber): aging e
 // vencimentos sempre a partir de "hoje" real — ver getDataAtualSistema.
+const fmtPct1 = (v) => `${(v ?? 0).toFixed(1).replace(".", ",")}%`;
+
 export default function InadimplenciaPage({ data }) {
   const { entidades, filtros, parametros } = data;
   const hoje = getDataAtualSistema();
@@ -27,6 +29,8 @@ export default function InadimplenciaPage({ data }) {
     () => calcularCarteiraEAging(lancamentosAR, hoje), [lancamentosAR, hoje]
   );
   const inadimplenciaPct = totalCarteira > 0 ? (totalVencido / totalCarteira) * 100 : 0;
+  const metaInad90 = parametros.metaInadimplencia90Pct ?? 4;
+  const aging3 = useMemo(() => calcularAging3Faixas(abertos, hoje, metaInad90), [abertos, hoje, metaInad90]);
 
   const vencidos = useMemo(() => abertos.filter((l) => diffDaysISO(l.dataVencimento, hoje) > 0), [abertos, hoje]);
 
@@ -85,6 +89,42 @@ export default function InadimplenciaPage({ data }) {
         Inadimplência de Contas a Receber: títulos com Vencimento já passado em relação a hoje (situação "Vencido"),
         ainda sem baixa. O histórico de atraso já liquidado (títulos Realizados com atraso) está em "Aging de Vencidos Recebidos" abaixo.
       </InfoNote>
+
+      <Panel title="Saúde da Carteira AR" subtitle="Carteira em aberto em 3 faixas — dias = hoje − Vencimento"
+        right={<span data-testid="badge-meta-inad90" className={`text-xs font-semibold px-2.5 py-1 rounded-full ${aging3.dentroDaMeta ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+          {aging3.dentroDaMeta ? "Dentro da meta" : "Acima da meta"} · +90d {fmtPct1(aging3.inad90Pct)} (meta ≤ {fmtPct1(aging3.metaPct)})
+        </span>}>
+        <div className="grid grid-cols-4 gap-4 items-center">
+          <div className="flex flex-col">
+            <span data-testid="kpi-pct-em-dia" className="tabular-nums text-3xl font-semibold text-emerald-600" style={{ fontFamily: "'JetBrains Mono', 'Fira Mono', monospace", letterSpacing: "-.02em" }}>
+              {fmtPct1(aging3.emDiaPct)}
+            </span>
+            <span className="text-xs text-slate-500 uppercase tracking-wide">em dia</span>
+          </div>
+          {[
+            { k: "emDia", label: "Em dia", valor: aging3.emDia, pct: aging3.emDiaPct, cor: SEMANTIC.verdeClaro },
+            { k: "atraso", label: "Atraso 1–90 dias", valor: aging3.atraso1a90, pct: aging3.atraso1a90Pct, cor: SEMANTIC.laranjaClaro },
+            { k: "inad90", label: "Inadimpl. +90 dias", valor: aging3.inad90, pct: aging3.inad90Pct, cor: SEMANTIC.vermelhoClaro },
+          ].map((f) => (
+            <div key={f.k} data-testid={`faixa-${f.k}`} className="flex flex-col gap-0.5 pl-3" style={{ borderLeft: `3px solid ${f.cor}` }}>
+              <span className="text-slate-500 text-xs font-medium uppercase tracking-wide">{f.label}</span>
+              <span className="tabular-nums text-lg font-semibold text-slate-800">{fmtBRL(f.valor)}</span>
+              <span className="text-xs text-slate-500">{fmtPct1(f.pct)} da carteira</span>
+            </div>
+          ))}
+        </div>
+        <div className="relative mt-4">
+          <div className="flex h-2.5 w-full rounded-full overflow-hidden bg-slate-100">
+            <div style={{ width: `${aging3.emDiaPct}%`, background: SEMANTIC.verdeClaro }} />
+            <div style={{ width: `${aging3.atraso1a90Pct}%`, background: SEMANTIC.laranjaClaro }} />
+            <div style={{ width: `${aging3.inad90Pct}%`, background: SEMANTIC.vermelhoClaro }} />
+          </div>
+          {/* Linha de meta: limite de +90d medido a partir do fim da barra */}
+          <div className="absolute -top-1" style={{ left: `${Math.max(0, 100 - aging3.metaPct)}%`, height: 18, borderLeft: "2px dashed #475569" }}
+            title={`Meta inadimplência +90d: ${fmtPct1(aging3.metaPct)}`} />
+          <div className="flex justify-end text-[11px] text-slate-400 mt-1">Linha tracejada = meta +90d ({fmtPct1(aging3.metaPct)}, configurável em Governança)</div>
+        </div>
+      </Panel>
 
       <div className="grid grid-cols-3 gap-4">
         <KPI label="Total Vencido" value={fmtBRL(totalVencido)} tone={totalVencido > 0 ? "negative" : "neutral"} />

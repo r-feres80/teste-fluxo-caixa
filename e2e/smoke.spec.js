@@ -10,6 +10,7 @@ const TELAS = [
   { slug: "cenarios", label: "Cenários" },
   { slug: "aplicacoes-financeiras", label: "Aplicações Financeiras" },
   { slug: "orcado-realizado", label: "Orçado x Realizado" },
+  { slug: "inadimplencia", label: "Inadimplência" },
 ];
 
 test("smoke: login + telas principais sem erro de console", async ({ page }) => {
