@@ -5,7 +5,7 @@
 // Versão do bundle de dados demo. Incrementar sempre que lancamentosImportados.json
 // ou qualquer dado demo for atualizado. useAppData verifica na carga: se o valor
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
-export const DEMO_DATA_VERSION = "2026-12-04-v7"; // Recalibração aging AR (vencido ~8,5%, até 45 dias)
+export const DEMO_DATA_VERSION = "2026-12-04-v10"; // Rebalanceia atraso dos recebidos AR (scripts/rebalancear-atraso-recebidos-ar.mjs)
 
 import { todayISO, addDaysISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
@@ -322,7 +322,8 @@ export function calibrarAgingARDemo(lancamentos, hoje) {
   const empresas = [...new Set(lancamentos.filter(ehARAberto).map((l) => l.empresaId))];
   empresas.forEach((empresaId) => {
     const abertos = lancamentos.filter((l) => ehARAberto(l) && l.empresaId === empresaId);
-    const total = abertos.reduce((s, l) => s + l.valor, 0);
+    // Base = carteira já FATURADA (emissão <= hoje), a mesma da tela.
+    const total = abertos.filter((l) => !((l.dataEmissao || "") > hoje)).reduce((s, l) => s + l.valor, 0);
     const alvo = total * AGING_AR_DEMO.pctVencido;
     // Prioriza títulos que já estão vencidos na massa original; depois os demais.
     const ordem = [...abertos].sort((a, b) => (Number(b.dataVencimento < hoje) - Number(a.dataVencimento < hoje))
