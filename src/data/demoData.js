@@ -5,7 +5,7 @@
 // Versão do bundle de dados demo. Incrementar sempre que lancamentosImportados.json
 // ou qualquer dado demo for atualizado. useAppData verifica na carga: se o valor
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
-export const DEMO_DATA_VERSION = "2026-12-04-v10"; // Corrige 29 baixas AR futuras (scripts/corrigir-baixas-futuras-ar.mjs)
+export const DEMO_DATA_VERSION = "2026-12-04-v10"; // Rebalanceia atraso dos recebidos AR (scripts/rebalancear-atraso-recebidos-ar.mjs)
 
 import { todayISO, addDaysISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
