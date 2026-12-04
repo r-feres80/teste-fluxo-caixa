@@ -150,7 +150,7 @@ export default function InadimplenciaPage({ data }) {
             <span className="text-xs text-slate-500 uppercase tracking-wide">vencido ÷ carteira</span>
           </div>
           {[
-            { k: "emDia", label: "A vencer · futuro", valor: aging3.emDia, linha: `Saldo total a receber a partir de ${dataBase} · ${fmtPct1(aging3.emDiaPct)} da carteira`, cor: SEMANTIC.verdeClaro, periodo: `${rotuloMesAtual}: ${fmtBRL(aVencerMes)} + ${rotuloMesSeguinte} em diante: ${fmtBRL(aging3.emDia - aVencerMes)}` },
+            { k: "emDia", label: `A vencer · ${rotuloMesAtual}`, valor: aVencerMes, linha: `Vencimento de ${dataBase} a ${fmtData(fimMesAtual)} · mês corrente`, cor: SEMANTIC.verdeClaro, periodo: `${rotuloMesSeguinte} em diante: ${fmtBRL(aging3.emDia - aVencerMes)} (na Carteira AR)` },
             { k: "atraso", label: `${maiorAtraso > 0 && maiorAtraso < 90 ? `Vencido 1–${maiorAtraso} dias` : "Vencido 1–90 dias"} · ${dataBase}`, valor: aging3.atraso1a90, pct: aging3.atraso1a90Pct, cor: SEMANTIC.laranjaClaro, periodo: `Vencimento antes de ${dataBase}, sem baixa`, extra: maiorAtraso > 0 && maiorAtraso < 90 ? `sem saldo de ${maiorAtraso + 1} a 90 dias` : null },
             { k: "inad90", label: `Inadimpl. +90 dias · ${dataBase}`, valor: aging3.inad90, pct: aging3.inad90Pct, cor: SEMANTIC.vermelhoClaro, periodo: `Vencimento há mais de 90 dias de ${dataBase}` },
           ].map((f) => (
@@ -184,7 +184,7 @@ export default function InadimplenciaPage({ data }) {
 
       <div className="grid grid-cols-3 gap-4">
         <KPI label={`Vencido ≤ 30 dias · ${dataBase}`} value={fmtBRL(vencidoAte30)} tone={vencidoAte30 > 0 ? "negative" : "neutral"} sub={`${totalVencido > 0 ? fmtPct1((vencidoAte30 / totalVencido) * 100) : "0,0%"} do vencido (${fmtBRL(totalVencido)}) · ${qtdVencidoAte30} títulos com atraso de 1 a 30 dias`} />
-        <KPI label={`Carteira AR · ${dataBase}`} value={fmtBRL(totalCarteira)} tone="neutral" sub={`A vencer ${fmtBRL(aging3.emDia)} + Vencido ${fmtBRL(totalVencido)} = ${fmtBRL(totalCarteira)} · só títulos faturados · foto do dia, não acumulado mensal`} />
+        <KPI label={`Carteira AR · ${dataBase}`} value={fmtBRL(totalCarteira)} tone="neutral" sub={`A vencer ${rotuloMesAtual} ${fmtBRL(aVencerMes)} + A vencer ${rotuloMesSeguinte} em diante ${fmtBRL(aging3.emDia - aVencerMes)} + Vencido ${fmtBRL(totalVencido)} = ${fmtBRL(totalCarteira)} · só faturado · foto do dia`} />
         <KPI label={`DSO / PMR · ${dsoMes.rotuloMes}`} value={dso != null ? `${dso.toFixed(0)} dias` : "—"}
           sub={`${dsoMes.usouMesFechado ? `DSO ${dsoMes.rotuloMes} · mês corrente insuficiente para cálculo (${dsoMes.diasUteisDecorridos} dias úteis, mín. ${MIN_DIAS_UTEIS_DSO}). ` : `Mês corrente até ${dataBase}. `}Carteira em ${fmtData(dsoMes.ref)} (${fmtBRLShort(dsoMes.carteira)}) ÷ faturamento do mês (${fmtBRLShort(dsoMes.faturamento)}) × ${dsoMes.dias} dias`} />
       </div>
