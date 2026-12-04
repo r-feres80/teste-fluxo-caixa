@@ -90,6 +90,7 @@ export const DEFAULT_PARAMETROS = {
   limiteConcentracaoPct: 40,
   metaLiquidezSeca: 1.0,
   metaLiquidezCorrente: 1.5,
+  metaInadimplencia90Pct: 4, // Meta de inadimplência +90 dias (% da carteira AR em aberto)
   pddFaixas: PDD_FAIXAS_PADRAO,
   // P15 — Alertas de ciclo financeiro e liquidez operacional
   pmrMaxDias: 45,        // Prazo Médio de Recebimento máximo aceitável (dias)
