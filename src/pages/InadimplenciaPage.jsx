@@ -46,10 +46,6 @@ export default function InadimplenciaPage({ data }) {
     l.tipo === "Entrada" && !l.transferencia && (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId)
     && !((l.dataEmissao || "") > hoje)
   ), [entidades.lancamentos, filtros.empresaId, hoje]);
-  const naoFaturado = useMemo(() => entidades.lancamentos.filter((l) =>
-    l.tipo === "Entrada" && !l.transferencia && (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId)
-    && (l.situacao === "Previsto" || l.situacao === "Em aberto") && (l.dataEmissao || "") > hoje
-  ).reduce((s, l) => s + l.valor, 0), [entidades.lancamentos, filtros.empresaId, hoje]);
 
   const { abertos, totalVencido, totalCarteira } = useMemo(
     () => calcularCarteiraEAging(lancamentosAR, hoje), [lancamentosAR, hoje]
@@ -115,6 +111,8 @@ export default function InadimplenciaPage({ data }) {
   const fimMesAtual = endOfMonthISO(Number(hoje.slice(0, 4)), Number(hoje.slice(5, 7)) - 1);
   const aVencerMes = abertos.filter((l) => l.dataVencimento >= hoje && l.dataVencimento <= fimMesAtual).reduce((s, l) => s + l.valor, 0);
   const rotuloMesAtual = `${MESES[Number(hoje.slice(5, 7)) - 1].toLowerCase()}/${hoje.slice(2, 4)}`;
+  const inicioMesSeguinte = addDaysISO(fimMesAtual, 1);
+  const rotuloMesSeguinte = `${MESES[Number(inicioMesSeguinte.slice(5, 7)) - 1].toLowerCase()}/${inicioMesSeguinte.slice(2, 4)}`;
   const dataBase = fmtData(hoje);
 
   // Aging da Carteira aqui é escopo exclusivo de vencidos (Inadimplência não
@@ -152,7 +150,7 @@ export default function InadimplenciaPage({ data }) {
             <span className="text-xs text-slate-500 uppercase tracking-wide">vencido ÷ carteira</span>
           </div>
           {[
-            { k: "emDia", label: `A vencer · de ${dataBase} em diante`, valor: aging3.emDia, linha: `${fmtPct1(aging3.emDiaPct)} da carteira · todos os meses futuros`, cor: SEMANTIC.verdeClaro, periodo: `Dos quais vencem em ${rotuloMesAtual} (até ${fmtData(fimMesAtual)}): ${fmtBRL(aVencerMes)}` },
+            { k: "emDia", label: `A vencer · ${rotuloMesAtual}`, valor: aVencerMes, linha: `Vencimento de ${dataBase} a ${fmtData(fimMesAtual)} · mês corrente`, cor: SEMANTIC.verdeClaro, periodo: `${rotuloMesSeguinte} em diante: ${fmtBRL(aging3.emDia - aVencerMes)} (na Carteira AR)` },
             { k: "atraso", label: `${maiorAtraso > 0 && maiorAtraso < 90 ? `Vencido 1–${maiorAtraso} dias` : "Vencido 1–90 dias"} · ${dataBase}`, valor: aging3.atraso1a90, pct: aging3.atraso1a90Pct, cor: SEMANTIC.laranjaClaro, periodo: `Vencimento antes de ${dataBase}, sem baixa`, extra: maiorAtraso > 0 && maiorAtraso < 90 ? `sem saldo de ${maiorAtraso + 1} a 90 dias` : null },
             { k: "inad90", label: `Inadimpl. +90 dias · ${dataBase}`, valor: aging3.inad90, pct: aging3.inad90Pct, cor: SEMANTIC.vermelhoClaro, periodo: `Vencimento há mais de 90 dias de ${dataBase}` },
           ].map((f) => (
@@ -186,7 +184,7 @@ export default function InadimplenciaPage({ data }) {
 
       <div className="grid grid-cols-3 gap-4">
         <KPI label={`Vencido ≤ 30 dias · ${dataBase}`} value={fmtBRL(vencidoAte30)} tone={vencidoAte30 > 0 ? "negative" : "neutral"} sub={`${totalVencido > 0 ? fmtPct1((vencidoAte30 / totalVencido) * 100) : "0,0%"} do vencido (${fmtBRL(totalVencido)}) · ${qtdVencidoAte30} títulos com atraso de 1 a 30 dias`} />
-        <KPI label={`Carteira AR · ${dataBase}`} value={fmtBRL(totalCarteira)} tone="neutral" sub={`A vencer ${fmtBRL(aging3.emDia)} (de ${dataBase} em diante) + Vencido ${fmtBRL(totalVencido)} = ${fmtBRL(totalCarteira)} · foto do dia, não acumulado mensal. Fora: ${fmtBRLShort(naoFaturado)} previsto ainda não faturado`} />
+        <KPI label={`Carteira AR · ${dataBase}`} value={fmtBRL(totalCarteira)} tone="neutral" sub={`A vencer ${rotuloMesAtual} ${fmtBRL(aVencerMes)} + A vencer ${rotuloMesSeguinte} em diante ${fmtBRL(aging3.emDia - aVencerMes)} + Vencido ${fmtBRL(totalVencido)} = ${fmtBRL(totalCarteira)} · só faturado · foto do dia`} />
         <KPI label={`DSO / PMR · ${dsoMes.rotuloMes}`} value={dso != null ? `${dso.toFixed(0)} dias` : "—"}
           sub={`${dsoMes.usouMesFechado ? `DSO ${dsoMes.rotuloMes} · mês corrente insuficiente para cálculo (${dsoMes.diasUteisDecorridos} dias úteis, mín. ${MIN_DIAS_UTEIS_DSO}). ` : `Mês corrente até ${dataBase}. `}Carteira em ${fmtData(dsoMes.ref)} (${fmtBRLShort(dsoMes.carteira)}) ÷ faturamento do mês (${fmtBRLShort(dsoMes.faturamento)}) × ${dsoMes.dias} dias`} />
       </div>
