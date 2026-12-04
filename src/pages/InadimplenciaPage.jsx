@@ -4,7 +4,7 @@ import { Panel, KPI, Gauge, InfoNote, selectCls, DateInputBR } from "../componen
 import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
 import {
   calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplenciaCarteira, calcularPDD,
-  calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
+  calcularDSOMensal, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
 } from "../financial-engine/aging.js";
 import { diffDaysISO, getDataAtualSistema, addDaysISO } from "../utils/dateUtils.js";
 import { PDD_FAIXAS_PADRAO, MESES } from "../config/appConfig.js";
@@ -30,11 +30,10 @@ const REGUA_INAD = [
 const faixaRegua = (dias) => REGUA_INAD.find((f) => dias <= f.max) ?? REGUA_INAD[REGUA_INAD.length - 1];
 const LEGENDA_PROPS = { wrapperStyle: { fontSize: 11 }, iconSize: 10 };
 const rotuloValorBarra = (v) => (v > 0 ? fmtBRLShort(v) : "");
-// DSO (count-back simples): carteira AR em aberto ÷ faturamento (Receita
-// Operacional pc1.01, por Data de emissão) dos últimos 90 dias × 90. Base de
-// faturamento — não de recebido do mês, que no início do mês tem poucos dias
-// e distorce o prazo (ex.: 4 dias de dezembro davam 90 dias de DSO).
-const DIAS_BASE_DSO = 90;
+// DSO de gestão = carteira ÷ faturamento do mês × dias do mês. Com menos de
+// 15 dias úteis no mês corrente, usa o último mês fechado (curadoria
+// 04/12/2026) — ver calcularDSOMensal. Nada de janela rolling de 90 dias.
+const MIN_DIAS_UTEIS_DSO = 15;
 
 export default function InadimplenciaPage({ data }) {
   const { entidades, filtros, parametros } = data;
@@ -106,12 +105,8 @@ export default function InadimplenciaPage({ data }) {
   const chartAgingRecebidos = FAIXAS_AGING_RECEBIDOS.map((f) => ({ faixa: f.label, valor: agingVencidosRecebidos.buckets[f.key] }));
   const pdd = useMemo(() => calcularPDD(lancamentosAR, hoje, parametros.pddFaixas || PDD_FAIXAS_PADRAO), [lancamentosAR, hoje, parametros.pddFaixas]);
 
-  const faturamentoBaseDSO = useMemo(() => {
-    const inicio = addDaysISO(hoje, -(DIAS_BASE_DSO - 1));
-    return lancamentosAR.filter((l) => l.situacao !== "Cancelado" && (l.contaGerencialId || "").startsWith("pc1.01")
-      && l.dataEmissao >= inicio && l.dataEmissao <= hoje).reduce((s, l) => s + l.valor, 0);
-  }, [lancamentosAR, hoje]);
-  const dso = calcularDSOouDPO(totalCarteira, faturamentoBaseDSO, DIAS_BASE_DSO);
+  const dsoMes = useMemo(() => calcularDSOMensal(lancamentosAR, hoje, MIN_DIAS_UTEIS_DSO), [lancamentosAR, hoje]);
+  const dso = dsoMes.dso;
   const maiorAtraso = vencidos.reduce((m, l) => Math.max(m, diffDaysISO(l.dataVencimento, hoje)), 0);
   const vencidoMais30 = vencidos.filter((l) => diffDaysISO(l.dataVencimento, hoje) > 30).reduce((s, l) => s + l.valor, 0);
   const dataBase = fmtData(hoje);
@@ -151,14 +146,15 @@ export default function InadimplenciaPage({ data }) {
             <span className="text-xs text-slate-500 uppercase tracking-wide">vencido ÷ carteira</span>
           </div>
           {[
-            { k: "emDia", label: "A vencer (em dia)", valor: aging3.emDia, pct: aging3.emDiaPct, cor: SEMANTIC.verdeClaro },
-            { k: "atraso", label: maiorAtraso > 0 && maiorAtraso < 90 ? `Vencido 1–${maiorAtraso} dias` : "Vencido 1–90 dias", valor: aging3.atraso1a90, pct: aging3.atraso1a90Pct, cor: SEMANTIC.laranjaClaro, extra: maiorAtraso > 0 && maiorAtraso < 90 ? `sem saldo de ${maiorAtraso + 1} a 90 dias` : null },
-            { k: "inad90", label: "Inadimpl. +90 dias", valor: aging3.inad90, pct: aging3.inad90Pct, cor: SEMANTIC.vermelhoClaro },
+            { k: "emDia", label: "A vencer — saldo futuro", valor: aging3.emDia, pct: aging3.emDiaPct, cor: SEMANTIC.verdeClaro, periodo: `Títulos com vencimento a partir de ${dataBase} (todos os meses futuros)` },
+            { k: "atraso", label: maiorAtraso > 0 && maiorAtraso < 90 ? `Vencido 1–${maiorAtraso} dias` : "Vencido 1–90 dias", valor: aging3.atraso1a90, pct: aging3.atraso1a90Pct, cor: SEMANTIC.laranjaClaro, periodo: `Vencimento antes de ${dataBase}, sem baixa`, extra: maiorAtraso > 0 && maiorAtraso < 90 ? `sem saldo de ${maiorAtraso + 1} a 90 dias` : null },
+            { k: "inad90", label: "Inadimpl. +90 dias", valor: aging3.inad90, pct: aging3.inad90Pct, cor: SEMANTIC.vermelhoClaro, periodo: `Vencimento há mais de 90 dias de ${dataBase}` },
           ].map((f) => (
             <div key={f.k} data-testid={`faixa-${f.k}`} className="flex flex-col gap-0.5 pl-3" style={{ borderLeft: `3px solid ${f.cor}` }}>
               <span className="text-slate-500 text-xs font-medium uppercase tracking-wide">{f.label}</span>
               <span className="tabular-nums text-lg font-semibold text-slate-800">{fmtBRL(f.valor)}</span>
               <span className="text-xs text-slate-500">{fmtPct1(f.pct)} da carteira{f.extra ? ` · ${f.extra}` : ""}</span>
+              <span data-testid={`periodo-${f.k}`} className="text-[11px] text-slate-400">{f.periodo}</span>
             </div>
           ))}
         </div>
@@ -174,7 +170,7 @@ export default function InadimplenciaPage({ data }) {
           <div className="flex justify-between text-[11px] text-slate-400 mt-1">
             <span className="flex gap-3">
               <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.verdeClaro }} />A vencer</span>
-              <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.laranjaClaro }} />Vencido 1–90 d</span>
+              <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.laranjaClaro }} />{maiorAtraso > 0 && maiorAtraso < 90 ? `Vencido 1–${maiorAtraso} d` : "Vencido 1–90 d"}</span>
               <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.vermelhoClaro }} />+90</span>
             </span>
             <span>Linha tracejada = meta de vencido total ({fmtPct1(metaInad90)}, configurável em Governança)</span>
@@ -183,14 +179,15 @@ export default function InadimplenciaPage({ data }) {
       </Panel>
 
       <div className="grid grid-cols-3 gap-4">
-        <KPI label="Vencido há mais de 30 dias" value={fmtBRL(vencidoMais30)} tone={vencidoMais30 > 0 ? "negative" : "neutral"} sub={`${totalVencido > 0 ? fmtPct1((vencidoMais30 / totalVencido) * 100) : "0,0%"} do vencido · ${vencidos.length} de ${abertos.length} títulos vencidos no total`} />
-        <KPI label="Carteira AR em aberto" value={fmtBRL(totalCarteira)} tone="neutral" sub={`Faturado até ${dataBase} (a vencer + vencido). Fora: ${fmtBRLShort(naoFaturado)} previsto ainda não faturado`} />
-        <KPI label="DSO / PMR" value={dso != null ? `${dso.toFixed(0)} dias` : "—"} sub={`Carteira ÷ faturamento dos últimos ${DIAS_BASE_DSO} dias (${fmtBRLShort(faturamentoBaseDSO)}) × ${DIAS_BASE_DSO}`} />
+        <KPI label="Vencido há mais de 30 dias" value={fmtBRL(vencidoMais30)} tone={vencidoMais30 > 0 ? "negative" : "neutral"} sub={`Posição em ${dataBase} · ${totalVencido > 0 ? fmtPct1((vencidoMais30 / totalVencido) * 100) : "0,0%"} do vencido · ${vencidos.length} títulos vencidos de ${abertos.length} em aberto`} />
+        <KPI label="Carteira AR em aberto" value={fmtBRL(totalCarteira)} tone="neutral" sub={`Saldo total da carteira em ${dataBase} (foto do dia, não acumulado mensal) · a vencer + vencido, só faturado. Fora: ${fmtBRLShort(naoFaturado)} previsto ainda não faturado`} />
+        <KPI label={`DSO / PMR · ${dsoMes.rotuloMes}`} value={dso != null ? `${dso.toFixed(0)} dias` : "—"}
+          sub={`${dsoMes.usouMesFechado ? `DSO ${dsoMes.rotuloMes} · mês corrente insuficiente para cálculo (${dsoMes.diasUteisDecorridos} dias úteis, mín. ${MIN_DIAS_UTEIS_DSO}). ` : `Mês corrente até ${dataBase}. `}Carteira em ${fmtData(dsoMes.ref)} (${fmtBRLShort(dsoMes.carteira)}) ÷ faturamento do mês (${fmtBRLShort(dsoMes.faturamento)}) × ${dsoMes.dias} dias`} />
       </div>
 
       <div className="grid grid-cols-3 gap-4">
-        <KPI label="Maior atraso em aberto" value={maiorAtraso > 0 ? `${maiorAtraso} dias` : "—"} tone={maiorAtraso > 30 ? "negative" : "neutral"} sub="Título vencido mais antigo ainda sem baixa" />
-        <KPI label="Provisão (PDD)" value={fmtBRL(pdd.provisaoTotal)} tone={pdd.provisaoTotal > 0 ? "negative" : "neutral"} sub={`${pdd.saldoVencido > 0 ? ((pdd.provisaoTotal / pdd.saldoVencido) * 100).toFixed(1).replace(".", ",") : "0,0"}% do vencido · carteira líquida ${fmtBRL(totalCarteira - pdd.provisaoTotal)}`}
+        <KPI label="Maior atraso em aberto" value={maiorAtraso > 0 ? `${maiorAtraso} dias` : "—"} tone={maiorAtraso > 30 ? "negative" : "neutral"} sub={`Título vencido mais antigo sem baixa, posição em ${dataBase}`} />
+        <KPI label="Provisão (PDD)" value={fmtBRL(pdd.provisaoTotal)} tone={pdd.provisaoTotal > 0 ? "negative" : "neutral"} sub={`Posição em ${dataBase} · ${pdd.saldoVencido > 0 ? ((pdd.provisaoTotal / pdd.saldoVencido) * 100).toFixed(1).replace(".", ",") : "0,0"}% do vencido · carteira líquida ${fmtBRL(totalCarteira - pdd.provisaoTotal)}`}
           tooltip="R$ 0,00 é esperado, não é bug, sempre que todo o vencido estiver dentro da faixa 1-30 dias — política intencional (configurável em Governança) de não provisionar atraso recente. A provisão só aparece quando o atraso passa de 30 dias." />
         <Panel title="PDD por Faixa de Atraso" subtitle="Percentuais configuráveis em Governança">
           <div className="flex flex-col gap-1 text-xs">
@@ -209,12 +206,12 @@ export default function InadimplenciaPage({ data }) {
         <Gauge
           label="Inadimplência"
           value={inadimplenciaPct}
-          min={0} max={20}
+          min={0} max={20} meta={metaInad90}
           bands={[{ upTo: Math.min(metaInad90, 9.9), color: SEMANTIC.verdeClaro }, { upTo: 10, color: SEMANTIC.laranjaClaro }, { upTo: 20, color: SEMANTIC.vermelhoClaro }]}
-          formatValue={(v) => `${v.toFixed(1)}%`}
-          sub={`Vencido ÷ carteira em ${dataBase} — verde até a meta (${fmtPct1(metaInad90)}), amarelo até 10%, vermelho acima`}
+          formatValue={fmtPct1}
+          sub={`Vencido ÷ carteira em ${dataBase} — traço = meta ${fmtPct1(metaInad90)}; verde até a meta, amarelo até 10%, vermelho acima`}
         />
-        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle="Vencido em aberto ÷ carteira AR — foto no fim de cada mês (mês atual = hoje)">
+        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle={`Vencido em aberto ÷ carteira AR — foto no último dia de cada mês; mês atual = posição em ${dataBase}`}>
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={evolucaoInadimplencia}>
               <CartesianGrid {...GRID} />
