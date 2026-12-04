@@ -206,10 +206,10 @@ export default function InadimplenciaPage({ data }) {
         <Gauge
           label="Inadimplência"
           value={inadimplenciaPct}
-          min={0} max={20}
+          min={0} max={20} meta={metaInad90}
           bands={[{ upTo: Math.min(metaInad90, 9.9), color: SEMANTIC.verdeClaro }, { upTo: 10, color: SEMANTIC.laranjaClaro }, { upTo: 20, color: SEMANTIC.vermelhoClaro }]}
           formatValue={fmtPct1}
-          sub={`Vencido ÷ carteira em ${dataBase} — verde até a meta (${fmtPct1(metaInad90)}), amarelo até 10%, vermelho acima`}
+          sub={`Vencido ÷ carteira em ${dataBase} — traço = meta ${fmtPct1(metaInad90)}; verde até a meta, amarelo até 10%, vermelho acima`}
         />
         <Panel title="Evolução Mensal de Inadimplência (%)" subtitle={`Vencido em aberto ÷ carteira AR — foto no último dia de cada mês; mês atual = posição em ${dataBase}`}>
           <ResponsiveContainer width="100%" height={180}>

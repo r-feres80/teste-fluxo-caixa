@@ -1,6 +1,8 @@
 import { diffDaysISO, parseISO, addDaysISO, isDiaUtil, proximoDiaUtil, toISO } from "../utils/dateUtils.js";
 import { situacaoEfetiva } from "./lancamentos.js";
 
+const MESES_CURTOS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+
 /** Régua de aging estendida (9 faixas de vencido, + "a vencer"). Substitui a
  * régua anterior de 4 faixas em Contas a Pagar e Contas a Receber. */
 export const FAIXAS_AGING = [
@@ -159,7 +161,7 @@ export function calcularEvolucaoInadimplenciaCarteira(lancamentos, dataReferenci
       });
     }
     return {
-      label: new Date(ano, mes, 1).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" }).replace(".", ""),
+      label: `${MESES_CURTOS[mes]}/${String(ano).slice(2)}`,
       ref, carteira, vencido,
       pct: carteira > 0 ? (vencido / carteira) * 100 : 0,
     };
@@ -230,7 +232,7 @@ export function calcularDSOMensal(lancamentos, dataReferencia, minDiasUteis = 15
   return {
     dso: calcularDSOouDPO(carteira, faturamento, dias),
     carteira, faturamento, dias, ref, inicio, usouMesFechado, diasUteisDecorridos,
-    rotuloMes: `${["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"][fim.getMonth()]}/${String(fim.getFullYear()).slice(2)}`,
+    rotuloMes: `${MESES_CURTOS[fim.getMonth()]}/${String(fim.getFullYear()).slice(2)}`,
   };
 }
 
