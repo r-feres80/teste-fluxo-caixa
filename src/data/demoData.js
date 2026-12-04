@@ -5,9 +5,9 @@
 // Versão do bundle de dados demo. Incrementar sempre que lancamentosImportados.json
 // ou qualquer dado demo for atualizado. useAppData verifica na carga: se o valor
 // armazenado no localStorage difere deste, força regeneração automática do demoFresco().
-export const DEMO_DATA_VERSION = "2026-11-25-v5"; // Step 2: P&D plano de contas + lançamentos + orçamento (CPC 04)
+export const DEMO_DATA_VERSION = "2026-12-04-v7"; // Recalibração aging AR (vencido ~8,5%, até 45 dias)
 
-import { todayISO } from "../utils/dateUtils.js";
+import { todayISO, addDaysISO } from "../utils/dateUtils.js";
 import lancamentosImportadosRaw from "./lancamentosImportados.json" with { type: "json" };
 import clientesImportados from "./clientesImportados.json" with { type: "json" };
 import fornecedoresImportados from "./fornecedoresImportados.json" with { type: "json" };
@@ -296,7 +296,56 @@ export function baixarAPVencidoDemo(lancamentos, hoje) {
     return { ...l, situacao: "Realizado", dataPagamento: l.dataVencimento, baixaAutomaticaDemo: true };
   });
 }
-export const demoLancamentos = baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO());
+// Recalibração do aging AR (04/12/2026, decisão do Rodrigo). Mesma causa raiz
+// do AP: datas FIXAS envelhecem, e títulos de Entrada a vencer viravam
+// "atraso" a cada dia (chegou a 15,5% da carteira). Correção relativa à data
+// de carga, só em dataVencimento de Entrada em aberto — não mexe em valor,
+// competência, emissão, dataPagamento (Composição do Recebimento intacta),
+// Realizados, transferências nem lançamentos "Gerado —". Seleção estável por
+// hash do id. Perfil por empresa (sobre a carteira AR aberta):
+// - Vencido total ~8,5% (acima da meta de 4% de propósito), em poucos
+//   títulos, todos com 1-45 dias de atraso; nada em 46-90 nem +90;
+// - Demais vencidos: rolados para hoje+1..14 (seguem na carteira a vencer;
+//   saldo projetado em 30 dias não muda, só o dia em que entram). Janela
+//   curta (14d) pra não empurrar títulos pra outro ano/forecast.
+const AGING_AR_DEMO = { pctVencido: 0.085, diasMaxAtraso: 45 };
+function hashId(id) {
+  let h = 2166136261;
+  for (const c of String(id)) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); }
+  return h >>> 0;
+}
+export function calibrarAgingARDemo(lancamentos, hoje) {
+  const ehARAberto = (l) => l.tipo === "Entrada" && !l.transferencia && !l.dataPagamento
+    && (l.situacao === "Previsto" || l.situacao === "Em aberto")
+    && !(l.observacao || "").includes("Gerado —");
+  const novoVenc = new Map();
+  const empresas = [...new Set(lancamentos.filter(ehARAberto).map((l) => l.empresaId))];
+  empresas.forEach((empresaId) => {
+    const abertos = lancamentos.filter((l) => ehARAberto(l) && l.empresaId === empresaId);
+    const total = abertos.reduce((s, l) => s + l.valor, 0);
+    const alvo = total * AGING_AR_DEMO.pctVencido;
+    // Prioriza títulos que já estão vencidos na massa original; depois os demais.
+    const ordem = [...abertos].sort((a, b) => (Number(b.dataVencimento < hoje) - Number(a.dataVencimento < hoje))
+      || (hashId(a.id) - hashId(b.id)) || String(a.id).localeCompare(String(b.id)));
+    let soma = 0;
+    const escolhidos = new Set();
+    for (const l of ordem) {
+      if (soma >= alvo * 0.99) break;
+      if (soma + l.valor > alvo * 1.01) continue;
+      const venc = addDaysISO(hoje, -(1 + (hashId(l.id) % AGING_AR_DEMO.diasMaxAtraso)));
+      if (!(venc > l.dataEmissao)) continue;
+      novoVenc.set(l.id, venc);
+      escolhidos.add(l.id);
+      soma += l.valor;
+    }
+    abertos.forEach((l) => {
+      if (escolhidos.has(l.id) || !(l.dataVencimento < hoje)) return;
+      novoVenc.set(l.id, addDaysISO(hoje, 1 + (hashId(l.id) % 14)));
+    });
+  });
+  return lancamentos.map((l) => (novoVenc.has(l.id) ? { ...l, dataVencimento: novoVenc.get(l.id), agingRecalibradoDemo: true } : l));
+}
+export const demoLancamentos = calibrarAgingARDemo(baixarAPVencidoDemo(lancamentosImportadosRaw, todayISO()), todayISO());
 export const demoContasBancarias = demoContasBancariasBase;
 
 // Comando consolidado, Bloco 2 (decisão do usuário): removida a geração

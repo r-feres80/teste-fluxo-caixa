@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from "react";
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, CartesianGrid } from "recharts";
+import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, LineChart, Line, CartesianGrid, Legend, LabelList, ReferenceLine } from "recharts";
 import { Panel, KPI, Gauge, InfoNote, selectCls, DateInputBR } from "../components/ui/Primitives.jsx";
 import { fmtBRL, fmtBRLShort, fmtData } from "../utils/formatUtils.js";
 import {
-  calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplencia, calcularPDD,
-  FAIXAS_AGING, calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
+  calcularCarteiraEAging, calcularConcentracaoPorParceiro, calcularEvolucaoInadimplenciaCarteira, calcularPDD,
+  calcularDSOouDPO, FAIXAS_AGING_RECEBIDOS, calcularAgingVencidosRecebidos, calcularAging3Faixas,
 } from "../financial-engine/aging.js";
 import { diffDaysISO, getDataAtualSistema } from "../utils/dateUtils.js";
 import { PDD_FAIXAS_PADRAO, MESES } from "../config/appConfig.js";
@@ -17,6 +17,20 @@ import {
 // vencimentos sempre a partir de "hoje" real — ver getDataAtualSistema.
 const fmtPct1 = (v) => `${(v ?? 0).toFixed(1).replace(".", ",")}%`;
 
+// Régua de atraso desta tela (leitura executiva até 90 dias): 46-60 e 61-90
+// aparecem na escala mesmo vazias; +90 só entra no gráfico se tiver saldo.
+const REGUA_INAD = [
+  { key: "r1a15", label: "1-15", max: 15 },
+  { key: "r16a30", label: "16-30", max: 30 },
+  { key: "r31a45", label: "31-45", max: 45 },
+  { key: "r46a60", label: "46-60", max: 60 },
+  { key: "r61a90", label: "61-90", max: 90 },
+  { key: "r90mais", label: "+90", max: Infinity },
+];
+const faixaRegua = (dias) => REGUA_INAD.find((f) => dias <= f.max) ?? REGUA_INAD[REGUA_INAD.length - 1];
+const LEGENDA_PROPS = { wrapperStyle: { fontSize: 11 }, iconSize: 10 };
+const rotuloValorBarra = (v) => (v > 0 ? fmtBRLShort(v) : "");
+
 export default function InadimplenciaPage({ data }) {
   const { entidades, filtros, parametros } = data;
   const hoje = getDataAtualSistema();
@@ -25,11 +39,14 @@ export default function InadimplenciaPage({ data }) {
     l.tipo === "Entrada" && !l.transferencia && (filtros.empresaId === "TODAS" || l.empresaId === filtros.empresaId)
   ), [entidades.lancamentos, filtros.empresaId]);
 
-  const { abertos, buckets, totalVencido, totalCarteira } = useMemo(
+  const { abertos, totalVencido, totalCarteira } = useMemo(
     () => calcularCarteiraEAging(lancamentosAR, hoje), [lancamentosAR, hoje]
   );
   const inadimplenciaPct = totalCarteira > 0 ? (totalVencido / totalCarteira) * 100 : 0;
   const metaInad90 = parametros.metaInadimplencia90Pct ?? 4;
+  // Meta de inadimplência (decisão do Rodrigo, 04/12/2026): compara o VENCIDO
+  // TOTAL (÷ carteira AR) com a meta — mesma base do gauge.
+  const dentroDaMetaVencido = inadimplenciaPct <= metaInad90;
   const aging3 = useMemo(() => calcularAging3Faixas(abertos, hoje, metaInad90), [abertos, hoje, metaInad90]);
 
   const vencidos = useMemo(() => abertos.filter((l) => diffDaysISO(l.dataVencimento, hoje) > 0), [abertos, hoje]);
@@ -38,8 +55,7 @@ export default function InadimplenciaPage({ data }) {
   // de Contas a Pagar/Receber — Bloco 4, auditoria item 3) + data (De/Até) +
   // cliente + faixa de atraso, com totalizador — ver item 9/Etapa 3.
   const faixaDoAtraso = (l) => {
-    const dias = diffDaysISO(l.dataVencimento, hoje);
-    return (FAIXAS_AGING.find((f) => dias <= f.max) ?? FAIXAS_AGING[FAIXAS_AGING.length - 1]).key;
+    return faixaRegua(diffDaysISO(l.dataVencimento, hoje)).key;
   };
   const [fMes, setFMes] = useState("todos");
   const [fDataDe, setFDataDe] = useState("");
@@ -64,7 +80,8 @@ export default function InadimplenciaPage({ data }) {
   }), [vencidos, fClienteId, fFaixa, fMes, fDataDe, fDataAte, hoje]);
   const totalFiltrado = vencidosFiltrados.reduce((s, l) => s + l.valor, 0);
   const concentracaoVencidos = useMemo(() => calcularConcentracaoPorParceiro(vencidos, 5), [vencidos]);
-  const evolucaoInadimplencia = useMemo(() => calcularEvolucaoInadimplencia(lancamentosAR, hoje, 6), [lancamentosAR, hoje]);
+  // Mesmo critério do card/gauge: vencido em aberto ÷ carteira, foto no fim de cada mês.
+  const evolucaoInadimplencia = useMemo(() => calcularEvolucaoInadimplenciaCarteira(lancamentosAR, hoje, 6), [lancamentosAR, hoje]);
   // Aging de Vencidos Recebidos: mudou de Contas a Receber pra cá (Bloco 4)
   // — histórico de atraso já liquidado (Data de baixa − Vencimento), é
   // conceito de inadimplência, não de carteira em aberto.
@@ -81,7 +98,11 @@ export default function InadimplenciaPage({ data }) {
   // Aging da Carteira aqui é escopo exclusivo de vencidos (Inadimplência não
   // é sobre o que ainda vai vencer) — sem a barra "A vencer", que já aparece
   // em Contas a Receber.
-  const chartData = FAIXAS_AGING.map((f) => ({ faixa: f.label, valor: buckets[f.key] }));
+  const chartData = useMemo(() => {
+    const soma = Object.fromEntries(REGUA_INAD.map((f) => [f.key, 0]));
+    vencidos.forEach((l) => { soma[faixaRegua(diffDaysISO(l.dataVencimento, hoje)).key] += l.valor; });
+    return REGUA_INAD.filter((f) => f.key !== "r90mais" || soma[f.key] > 0).map((f) => ({ faixa: `${f.label} d`, valor: soma[f.key] }));
+  }, [vencidos, hoje]);
 
   return (
     <div className="flex flex-col gap-6">
@@ -91,8 +112,8 @@ export default function InadimplenciaPage({ data }) {
       </InfoNote>
 
       <Panel title="Saúde da Carteira AR" subtitle="Carteira em aberto em 3 faixas — dias = hoje − Vencimento"
-        right={<span data-testid="badge-meta-inad90" className={`text-xs font-semibold px-2.5 py-1 rounded-full ${aging3.dentroDaMeta ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
-          {aging3.dentroDaMeta ? "Dentro da meta" : "Acima da meta"} · +90d {fmtPct1(aging3.inad90Pct)} (meta ≤ {fmtPct1(aging3.metaPct)})
+        right={<span data-testid="badge-meta-inad90" className={`text-xs font-semibold px-2.5 py-1 rounded-full ${dentroDaMetaVencido ? "bg-emerald-50 text-emerald-700" : "bg-rose-50 text-rose-700"}`}>
+          {dentroDaMetaVencido ? "Dentro da meta" : "Acima da meta"} · vencido {fmtPct1(inadimplenciaPct)} (meta ≤ {fmtPct1(metaInad90)})
         </span>}>
         <div className="grid grid-cols-4 gap-4 items-center">
           <div className="flex flex-col">
@@ -119,10 +140,17 @@ export default function InadimplenciaPage({ data }) {
             <div style={{ width: `${aging3.atraso1a90Pct}%`, background: SEMANTIC.laranjaClaro }} />
             <div style={{ width: `${aging3.inad90Pct}%`, background: SEMANTIC.vermelhoClaro }} />
           </div>
-          {/* Linha de meta: limite de +90d medido a partir do fim da barra */}
+          {/* Linha de meta: limite do vencido total medido a partir do fim da barra */}
           <div className="absolute -top-1" style={{ left: `${Math.max(0, 100 - aging3.metaPct)}%`, height: 18, borderLeft: "2px dashed #475569" }}
-            title={`Meta inadimplência +90d: ${fmtPct1(aging3.metaPct)}`} />
-          <div className="flex justify-end text-[11px] text-slate-400 mt-1">Linha tracejada = meta +90d ({fmtPct1(aging3.metaPct)}, configurável em Governança)</div>
+            title={`Meta de inadimplência (vencido total): ${fmtPct1(metaInad90)}`} />
+          <div className="flex justify-between text-[11px] text-slate-400 mt-1">
+            <span className="flex gap-3">
+              <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.verdeClaro }} />Em dia</span>
+              <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.laranjaClaro }} />Atraso 1–90</span>
+              <span><span className="inline-block w-2 h-2 rounded-full mr-1" style={{ background: SEMANTIC.vermelhoClaro }} />+90</span>
+            </span>
+            <span>Linha tracejada = meta de vencido total ({fmtPct1(metaInad90)}, configurável em Governança)</span>
+          </div>
         </div>
       </Panel>
 
@@ -154,31 +182,42 @@ export default function InadimplenciaPage({ data }) {
           label="Inadimplência"
           value={inadimplenciaPct}
           min={0} max={20}
-          bands={[{ upTo: 5, color: SEMANTIC.verdeClaro }, { upTo: 10, color: SEMANTIC.laranjaClaro }, { upTo: 20, color: SEMANTIC.vermelhoClaro }]}
+          bands={[{ upTo: Math.min(metaInad90, 9.9), color: SEMANTIC.verdeClaro }, { upTo: 10, color: SEMANTIC.laranjaClaro }, { upTo: 20, color: SEMANTIC.vermelhoClaro }]}
           formatValue={(v) => `${v.toFixed(1)}%`}
-          sub="Vencido ÷ Carteira AR — <5% verde, 5-10% amarelo, >10% vermelho"
+          sub={`Vencido ÷ Carteira AR — verde até a meta (${fmtPct1(metaInad90)}), amarelo até 10%, vermelho acima`}
         />
-        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle="Últimos 6 meses, por Data de Vencimento">
+        <Panel title="Evolução Mensal de Inadimplência (%)" subtitle="Vencido em aberto ÷ carteira AR — foto no fim de cada mês (mês atual = hoje)">
           <ResponsiveContainer width="100%" height={180}>
             <LineChart data={evolucaoInadimplencia}>
               <CartesianGrid {...GRID} />
               <XAxis dataKey="label" {...EIXO} fontSize={11} />
               <YAxis {...EIXO} fontSize={11} tickFormatter={(v) => `${v.toFixed(0)}%`} tickLine={false} axisLine={false} />
               <Tooltip {...tooltipProps()} formatter={(v) => `${v.toFixed(1)}%`} />
-              <Line type="monotone" dataKey="pct" name="Inadimplência" stroke={SEMANTIC.vermelho} strokeWidth={2.25} dot={false} activeDot={{ r: 5, fill: SEMANTIC.vermelho, stroke: "#fff", strokeWidth: 2 }} />
+              <Legend {...LEGENDA_PROPS} />
+              <ReferenceLine y={metaInad90} stroke="#475569" strokeDasharray="4 4" label={{ value: `Meta ${fmtPct1(metaInad90)}`, position: "insideTopRight", fontSize: 10, fill: "#475569" }} />
+              <Line type="monotone" dataKey="pct" name="Vencido ÷ carteira (%)" stroke={SEMANTIC.vermelho} strokeWidth={2.25} dot={false} activeDot={{ r: 5, fill: SEMANTIC.vermelho, stroke: "#fff", strokeWidth: 2 }} />
             </LineChart>
           </ResponsiveContainer>
         </Panel>
       </div>
 
       <div className="grid grid-cols-2 gap-4">
-        <Panel title="Aging da Carteira" subtitle="Vencido em aberto, por faixa de dias">
-          <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartData}>
-              <XAxis dataKey="faixa" {...EIXO} fontSize={10} interval={0} angle={-40} textAnchor="end" height={50} />
+        <Panel title="Aging da Carteira" subtitle="Vencido em aberto (R$), por dias de atraso — régua até 90 dias">
+          <ResponsiveContainer width="100%" height={240}>
+            <BarChart data={chartData} margin={{ top: 18, right: 8, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="inadAging" x1="0" y1="0" x2="0" y2="1">
+                  {gradienteBarraStops(SEMANTIC.laranjaClaro).map((s) => <stop key={s.offset} {...s} />)}
+                </linearGradient>
+              </defs>
+              <CartesianGrid {...GRID} />
+              <XAxis dataKey="faixa" {...EIXO} fontSize={11} interval={0} />
               <YAxis {...EIXO} fontSize={11} tickFormatter={fmtBRLShort} />
               <Tooltip {...tooltipProps()} formatter={(v) => fmtBRL(v)} />
-              <Bar dataKey="valor" radius={RAIO_BARRA} fill="url(#inadAging)" {...ANIM} />
+              <Legend {...LEGENDA_PROPS} />
+              <Bar dataKey="valor" name="Vencido em aberto (R$)" radius={RAIO_BARRA} fill="url(#inadAging)" {...ANIM}>
+                <LabelList dataKey="valor" position="top" fontSize={10} fill="#475569" formatter={rotuloValorBarra} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         </Panel>
@@ -200,11 +239,20 @@ export default function InadimplenciaPage({ data }) {
       <Panel title="Aging de Vencidos Recebidos" subtitle="Títulos Realizados liquidados com atraso — dias_atraso = Data de baixa − Vencimento">
         {agingVencidosRecebidos.total === 0 ? <span className="text-sm text-slate-400">Nenhum título Realizado com atraso na liquidação.</span> : (
           <ResponsiveContainer width="100%" height={220}>
-            <BarChart data={chartAgingRecebidos}>
-              <XAxis dataKey="faixa" {...EIXO} fontSize={10} interval={0} angle={-30} textAnchor="end" height={45} />
+            <BarChart data={chartAgingRecebidos} margin={{ top: 18, right: 8, left: 0, bottom: 0 }}>
+              <defs>
+                <linearGradient id="inadAgingRecebidos" x1="0" y1="0" x2="0" y2="1">
+                  {gradienteBarraStops(BRAND.roxo).map((s) => <stop key={s.offset} {...s} />)}
+                </linearGradient>
+              </defs>
+              <CartesianGrid {...GRID} />
+              <XAxis dataKey="faixa" {...EIXO} fontSize={11} interval={0} tickFormatter={(v) => `${v} d`} />
               <YAxis {...EIXO} fontSize={11} tickFormatter={fmtBRLShort} />
               <Tooltip {...tooltipProps()} formatter={(v) => fmtBRL(v)} />
-              <Bar dataKey="valor" radius={RAIO_BARRA} fill="url(#inadAging)" {...ANIM} />
+              <Legend {...LEGENDA_PROPS} />
+              <Bar dataKey="valor" name="Recebido com atraso (R$)" radius={RAIO_BARRA} fill="url(#inadAgingRecebidos)" {...ANIM}>
+                <LabelList dataKey="valor" position="top" fontSize={10} fill="#475569" formatter={rotuloValorBarra} />
+              </Bar>
             </BarChart>
           </ResponsiveContainer>
         )}
@@ -230,15 +278,16 @@ export default function InadimplenciaPage({ data }) {
             </select>
             <select value={fFaixa} onChange={(e) => setFFaixa(e.target.value)} className={selectCls + " w-auto"}>
               <option value="TODAS">Todas faixas</option>
-              {FAIXAS_AGING.map((f) => <option key={f.key} value={f.key}>{f.label} dias</option>)}
+              {REGUA_INAD.map((f) => <option key={f.key} value={f.key}>{f.label} dias</option>)}
             </select>
           </div>
         }
       >
         {vencidosFiltrados.length === 0 ? <InfoNote>Nenhum título vencido para os filtros atuais.</InfoNote> : (
-          <div className="overflow-x-auto">
+          <div>
+          <div data-testid="lista-vencidos-scroll" className="overflow-auto max-h-96 border-b border-slate-100">
             <table className="w-full text-sm">
-              <thead><tr className="text-left text-slate-500 text-xs uppercase border-b border-slate-200"><th className="py-2 pr-4">Vencimento</th><th className="py-2 pr-4">Cliente</th><th className="py-2 pr-4">Documento</th><th className="py-2 pr-4 text-right">Dias em Atraso</th><th className="py-2 pr-4 text-right">Valor</th></tr></thead>
+              <thead className="sticky top-0 bg-white z-10"><tr className="text-left text-slate-500 text-xs uppercase border-b border-slate-200"><th className="py-2 pr-4">Vencimento</th><th className="py-2 pr-4">Cliente</th><th className="py-2 pr-4">Documento</th><th className="py-2 pr-4 text-right">Dias em Atraso</th><th className="py-2 pr-4 text-right">Valor</th></tr></thead>
               <tbody>
                 {vencidosFiltrados.sort((a, b) => (a.dataVencimento < b.dataVencimento ? -1 : 1)).map((l) => (
                   <tr key={l.id} className="border-b border-slate-100 hover:bg-slate-50">
@@ -251,6 +300,7 @@ export default function InadimplenciaPage({ data }) {
                 ))}
               </tbody>
             </table>
+          </div>
             <div className="flex justify-between items-center text-sm font-medium text-slate-600 mt-3 pt-3 border-t border-slate-200">
               <span>{vencidosFiltrados.length} título(s)</span>
               <span className="font-mono tabular-nums">{fmtBRL(totalFiltrado)}</span>

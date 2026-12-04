@@ -97,7 +97,11 @@ uma proporção fixa idêntica todo dia:
 - Atrasado: 10%-15%
 - Antecipado: o restante (~15%-25%)
 
-Inadimplência (AR vencido ÷ AR em aberto): manter entre 3,0%-4,0%,
+Inadimplência (AR vencido ÷ AR em aberto): ~8,5% na massa demo
+(decisão do Rodrigo em 04/12/2026, acima da meta de 4% de propósito,
+poucos títulos, todos com até 45 dias de atraso, nada em +90 — aplicada
+na carga por `calibrarAgingARDemo` em src/data/demoData.js). Antes era
+3,0%-4,0%. Manter o perfil
 consistente entre TODAS as empresas do dataset (não deixar uma empresa
 com perfil de risco muito diferente da outra sem motivo de negócio
 explícito).
